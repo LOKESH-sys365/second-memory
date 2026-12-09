@@ -17,9 +17,17 @@ import {
   bfsHops,
   buildAdjacency,
   edgeLevel,
+  galaxySpiral,
   kindColor,
   starPoints,
 } from "@/lib/graph";
+
+const PLANET_GRADIENTS: Record<string, [string, string, string]> = {
+  notes: ["#a5f3fc", "#0284c7", "#082f49"],
+  documents: ["#ddd6fe", "#8b5cf6", "#2e1065"],
+  inbox: ["#fde68a", "#d97706", "#451a03"],
+  other: ["#e2e8f0", "#64748b", "#1e293b"],
+};
 
 interface Props {
   nodes: BrainNode[];
@@ -65,6 +73,7 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
 
   const hops = useMemo(() => bfsHops(buildAdjacency(edges), activeId, 2), [edges, activeId]);
   const shell = useMemo(() => starPoints(260, 987654), []);
+  const spiral = useMemo(() => galaxySpiral(700), []);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
   const draw = useCallback(() => {
@@ -86,6 +95,21 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       const s = project(p, rot, w, h);
       if (s.x < -4 || s.x > w + 4 || s.y < -4 || s.y > h + 4) continue;
       ctx.fillRect(s.x, s.y, 1.3, 1.3);
+    }
+
+    // Spiral galaxy arms backdrop (static snapshot)
+    for (const pt of spiral) {
+      const s = project(pt.p, rot, w, h);
+      if (s.x < -4 || s.x > w + 4 || s.y < -4 || s.y > h + 4) continue;
+      const [r, g, b] = pt.c;
+      ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${pt.knot ? 0.75 : 0.5})`;
+      if (pt.knot) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(s.x, s.y, 1.5, 1.5);
+      }
     }
 
     // Solar theme (static snapshot at t=0): orbit rings + asteroid belt.
@@ -156,6 +180,35 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       }
     }
 
+    // Comets: static streaks along elliptical paths (snapshot)
+    for (const comet of [
+      { A: 5.6, B: 4.4, a: 0.9, dir: 1 },
+      { A: 6.4, B: 3.9, a: 3.6, dir: -1 },
+    ]) {
+      const head3: Vec3 = [Math.cos(comet.a) * comet.A, 0, Math.sin(comet.a) * comet.B];
+      const tail3: Vec3 = [
+        Math.cos(comet.a - comet.dir * 0.38) * comet.A,
+        0,
+        Math.sin(comet.a - comet.dir * 0.38) * comet.B,
+      ];
+      const hp = project(head3, rot, w, h);
+      const tp = project(tail3, rot, w, h);
+      const grad = ctx.createLinearGradient(tp.x, tp.y, hp.x, hp.y);
+      grad.addColorStop(0, "rgba(255,200,120,0)");
+      grad.addColorStop(1, "rgba(255,225,180,0.85)");
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tp.x, tp.y);
+      ctx.lineTo(hp.x, hp.y);
+      ctx.stroke();
+      ctx.fillStyle = "#fff3d6";
+      ctx.beginPath();
+      ctx.arc(hp.x, hp.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Core sun (centre): cheap radial-gradient glow, no shadowBlur loops.
     {
       const c = project([0, 0, 0], rot, w, h);
@@ -187,8 +240,34 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       ctx.globalAlpha = dimmed ? 0.35 : 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = isActive ? "#ffffff" : kindColor(p.node.kind);
+      if (isActive) {
+        ctx.fillStyle = "#ffffff";
+      } else {
+        // Sun-lit sphere: highlight shifted toward the core sun (screen centre)
+        const palette = PLANET_GRADIENTS[p.node.kind] ?? PLANET_GRADIENTS.other;
+        const dx = w / 2 - p.x;
+        const dy = h / 2 - p.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const hx = p.x + (dx / len) * r * 0.45;
+        const hy = p.y + (dy / len) * r * 0.45;
+        const grad = ctx.createRadialGradient(hx, hy, r * 0.08, p.x, p.y, r * 1.08);
+        grad.addColorStop(0, palette[0]);
+        grad.addColorStop(0.45, palette[1]);
+        grad.addColorStop(1, palette[2]);
+        ctx.fillStyle = grad;
+      }
       ctx.fill();
+      if (p.node.hasRing && !dimmed) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(-0.42);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 2.05, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(216,201,163,0.65)";
+        ctx.lineWidth = Math.max(1.4, r * 0.26);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (isActive) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
@@ -199,7 +278,7 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       ctx.globalAlpha = 1;
     }
     void byId;
-  }, [nodes, edges, hops, activeId, shell, byId]);
+  }, [nodes, edges, hops, activeId, shell, spiral, byId]);
 
   // Resize handling (static render: redraw only when size changes)
   useEffect(() => {

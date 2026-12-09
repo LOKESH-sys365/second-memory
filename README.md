@@ -238,3 +238,12 @@ asteroid belt between them, starfield behind).
 - **Mobile:** the 2D canvas draws a static snapshot of the same system —
   gradient sun, orbit rings, asteroid belt, stars, planets — and only
   re-renders when you drag/tap.
+
+**Polish pass (from galaxy/planet reference photos, all procedural — no
+image assets):** logarithmic spiral galaxy arms with pink nebula knots and
+a warm elliptical core glow; canvas-generated planet surfaces (Earth-like
+notes with continents/clouds/atmosphere rim, banded gas-giant documents —
+some ringed like Saturn — cratered inbox worlds); planets spin on their
+axes; diffraction-spike bright stars; sun rays; two comets with fading
+additive tails. The 2D renderer mirrors the look (spiral dots, sun-lit
+gradient planets, ring ellipses, comet streaks) in its static snapshot.

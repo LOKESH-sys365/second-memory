@@ -1,19 +1,24 @@
 "use client";
 
 /**
- * Phase 3 theme: SOLAR SYSTEM / GALAXY (Three.js via R3F + Drei).
+ * Phase 3 theme (polished): SOLAR SYSTEM / GALAXY.
  *
- * - The core sun (centre) is your Second Brain itself — click it to
- *   clear the selection. Planets (documents) REVOLVE around it at
- *   Kepler-like speeds (inner faster). Links are drawn live between
- *   the planets' current positions every frame.
- * - Revolution pauses while a planet is hovered/selected, so moving
- *   planets stay clickable and their 1–2 hop links stay readable.
- * - Phase 2 rules kept: ALL links exist in one faint base layer; only
- *   1–2 hop edges light up. NO bloom/post-processing (layered emissive
- *   spheres fake the sun glow) — battery-friendly. NO floating labels:
- *   the name lives in the HUD chip, explanations in the drawer.
- *   (Mobile never loads this file — see BrainCanvas2D.)
+ * Inspired by the reference photos, all procedural (no image assets):
+ *  - Spiral galaxy arms (blue-white + pink nebula knots) swirl slowly
+ *    behind the system; warm elliptical core glow at the centre.
+ *  - The core sun lights the planets (day/night shading) and sports a
+ *    soft radial glow + faint diffraction rays — no bloom pass needed.
+ *  - Planets have canvas-generated surfaces: Earth-like notes
+ *    (continents, clouds, atmosphere rim), banded gas-giant documents
+ *    (some with Saturn rings), cratered rocky inbox worlds. Planets
+ *    both REVOLVE around the sun and spin on their own axis.
+ *  - Comets streak along elliptical paths with additive fading tails;
+ *    bright stars carry diffraction spikes (deep-field photo).
+ *
+ * Phase 2 rules kept: ALL links faint base layer, only 1–2 hop edges
+ * light up (redrawn live between revolving planets); revolution pauses
+ * while a planet is hovered/selected so it stays clickable; NO floating
+ * labels (HUD chip + drawer). Mobile uses the static 2D renderer.
  */
 
 import { useEffect, useMemo, useRef } from "react";
@@ -26,9 +31,11 @@ import {
   bfsHops,
   buildAdjacency,
   edgeLevel,
+  galaxySpiral,
   kindColor,
   orbitalPosition,
 } from "@/lib/graph";
+import { glowTexture, planetTexture, raysTexture, softDiscTexture } from "@/lib/planetTextures";
 
 interface Props {
   nodes: BrainNode[];
@@ -38,7 +45,7 @@ interface Props {
   onSelect: (id: string | null) => void;
 }
 
-/* ---------- geometry helpers ---------- */
+/* ---------- helpers ---------- */
 
 interface DynLines {
   geo: THREE.BufferGeometry;
@@ -72,23 +79,100 @@ function ringGeometry(radii: { radius: number; color: THREE.Color }[]): THREE.Bu
   return geo;
 }
 
-function beltGeometry(count = 900): THREE.BufferGeometry {
-  const arr = new Float32Array(count * 3);
-  let seed = 987654321;
-  const rand = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff;
+function seededRand(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  for (let i = 0; i < count; i++) {
-    const a = rand() * Math.PI * 2;
-    const r = 2.78 + rand() * 0.34; // between notes and documents rings
-    arr[i * 3] = Math.cos(a) * r;
-    arr[i * 3 + 1] = (rand() - 0.5) * 0.14;
-    arr[i * 3 + 2] = Math.sin(a) * r;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(arr, 3));
-  return geo;
+}
+
+/* ---------- comet with fading tail ---------- */
+
+function Comet({
+  A,
+  B,
+  speed,
+  phase,
+  incl,
+  glowTex,
+}: {
+  A: number;
+  B: number;
+  speed: number;
+  phase: number;
+  incl: number;
+  glowTex: THREE.Texture;
+}) {
+  const TAIL = 26;
+  const headRef = useRef<THREE.Sprite>(null);
+  const tRef = useRef(0);
+
+  const tail = useMemo(() => {
+    // Rendered as lineSegments (pairs between consecutive tail points).
+    const geo = new THREE.BufferGeometry();
+    const pos = new THREE.BufferAttribute(new Float32Array((TAIL - 1) * 6), 3);
+    pos.setUsage(THREE.DynamicDrawUsage);
+    const colArr = new Float32Array((TAIL - 1) * 6);
+    const fade = (k: number) => Math.pow(1 - k / TAIL, 1.6);
+    for (let k = 0; k < TAIL - 1; k++) {
+      for (const [off, idx] of [[0, k], [3, k + 1]] as const) {
+        const f = fade(idx);
+        colArr[k * 6 + off] = 1.0 * f;
+        colArr[k * 6 + off + 1] = 0.82 * f;
+        colArr[k * 6 + off + 2] = 0.55 * f;
+      }
+    }
+    geo.setAttribute("position", pos);
+    geo.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
+    return { geo, pos };
+  }, [TAIL]);
+
+  useEffect(() => () => tail.geo.dispose(), [tail]);
+
+  const at = (a: number): Vec3 => [Math.cos(a) * A, Math.sin(a) * incl * A, Math.sin(a) * B];
+
+  useFrame((_, delta) => {
+    tRef.current += Math.min(delta, 0.05);
+    const a = phase + speed * tRef.current;
+    const dir = Math.sign(speed) || 1;
+    const arr = tail.pos.array as Float32Array;
+    for (let k = 0; k < TAIL - 1; k++) {
+      const p0 = at(a - dir * k * 0.014);
+      const p1 = at(a - dir * (k + 1) * 0.014);
+      arr[k * 6] = p0[0];
+      arr[k * 6 + 1] = p0[1];
+      arr[k * 6 + 2] = p0[2];
+      arr[k * 6 + 3] = p1[0];
+      arr[k * 6 + 4] = p1[1];
+      arr[k * 6 + 5] = p1[2];
+    }
+    tail.pos.needsUpdate = true;
+    if (headRef.current) {
+      const h = at(a);
+      headRef.current.position.set(h[0], h[1], h[2]);
+    }
+  });
+
+  return (
+    <group>
+      <lineSegments geometry={tail.geo} frustumCulled={false}>
+        <lineBasicMaterial
+          vertexColors
+          transparent
+          opacity={0.85}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </lineSegments>
+      <sprite ref={headRef} scale={[0.65, 0.65, 1]}>
+        <spriteMaterial map={glowTex} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+      </sprite>
+    </group>
+  );
 }
 
 /* ---------- scene ---------- */
@@ -97,8 +181,9 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
   const simTime = useRef(0);
   const planetRefs = useRef(new Map<string, THREE.Mesh>());
   const sunRef = useRef<THREE.Mesh>(null);
-  const beltRef = useRef<THREE.Points>(null);
   const ringRef = useRef<THREE.Mesh>(null);
+  const spiralRef = useRef<THREE.Group>(null);
+  const raysMatRef = useRef<THREE.SpriteMaterial>(null);
   const curPos = useRef<Float32Array>(new Float32Array(nodes.length * 3));
 
   const indexById = useMemo(() => new Map(nodes.map((n, i) => [n.id, i])), [nodes]);
@@ -121,31 +206,81 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
       })),
     );
   }, [nodes]);
-  const beltGeo = useMemo(() => beltGeometry(), []);
-  const nodeGeo = useMemo(() => new THREE.SphereGeometry(1, 24, 24), []);
-  // Soft radial-gradient glow sprite for the sun (no hard disc edges,
-  // and no bloom pass needed).
-  const glowTex = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const ctx = c.getContext("2d")!;
-    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    g.addColorStop(0, "rgba(255,240,200,0.95)");
-    g.addColorStop(0.18, "rgba(255,200,90,0.55)");
-    g.addColorStop(0.45, "rgba(245,140,30,0.16)");
-    g.addColorStop(1, "rgba(245,120,20,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
-    return new THREE.CanvasTexture(c);
+  const nodeGeo = useMemo(() => new THREE.SphereGeometry(1, 28, 28), []);
+  const saturnGeo = useMemo(() => new THREE.RingGeometry(1.42, 2.05, 56), []);
+
+  const texById = useMemo(
+    () => new Map(nodes.map((n) => [n.id, planetTexture(n)])),
+    [nodes],
+  );
+  const glowTex = useMemo(() => glowTexture(), []);
+  const raysTex = useMemo(() => raysTexture(), []);
+  const softTex = useMemo(() => softDiscTexture(), []);
+
+  const spinSpeeds = useMemo(
+    () => nodes.map((_, i) => 0.12 + ((i * 37) % 10) / 10 * 0.28),
+    [nodes],
+  );
+
+  // Spiral galaxy arms: star stream + brighter pink knots.
+  const spiralGeos = useMemo(() => {
+    const all = galaxySpiral(2600);
+    const build = (list: typeof all) => {
+      const pos = new Float32Array(list.length * 3);
+      const col = new Float32Array(list.length * 3);
+      list.forEach((pt, i) => {
+        pos.set(pt.p, i * 3);
+        col.set(pt.c, i * 3);
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      return geo;
+    };
+    return {
+      arms: build(all.filter((p) => !p.knot)),
+      knots: build(all.filter((p) => p.knot)),
+    };
+  }, []);
+
+  // Bright deep-field stars with diffraction spikes.
+  const spikeStars = useMemo(() => {
+    const rand = seededRand(777001);
+    return Array.from({ length: 26 }, () => {
+      const u = rand() * 2 - 1;
+      const t = rand() * Math.PI * 2;
+      const r = 24 + rand() * 20;
+      const s = Math.sqrt(1 - u * u);
+      return {
+        pos: [r * s * Math.cos(t), r * u * 0.7, r * s * Math.sin(t)] as Vec3,
+        scale: 1.1 + rand() * 1.5,
+        rot: rand() * Math.PI,
+      };
+    });
   }, []);
 
   useEffect(() => () => baseLines.geo.dispose(), [baseLines]);
   useEffect(() => () => hop1Lines.geo.dispose(), [hop1Lines]);
   useEffect(() => () => hop2Lines.geo.dispose(), [hop2Lines]);
   useEffect(() => () => ringGeo.dispose(), [ringGeo]);
-  useEffect(() => () => beltGeo.dispose(), [beltGeo]);
   useEffect(() => () => nodeGeo.dispose(), [nodeGeo]);
+  useEffect(() => () => saturnGeo.dispose(), [saturnGeo]);
   useEffect(() => () => glowTex.dispose(), [glowTex]);
+  useEffect(() => () => raysTex.dispose(), [raysTex]);
+  useEffect(() => () => softTex.dispose(), [softTex]);
+  useEffect(
+    () => () => {
+      spiralGeos.arms.dispose();
+      spiralGeos.knots.dispose();
+    },
+    [spiralGeos],
+  );
+  useEffect(
+    () => () => {
+      texById.forEach((t) => t.dispose());
+    },
+    [texById],
+  );
 
   const writeEdges = (dyn: DynLines, list: BrainEdgeRaw[], pos: Float32Array) => {
     const arr = dyn.attr.array as Float32Array;
@@ -164,8 +299,8 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
   };
 
   useFrame((_, delta) => {
-    // Revolution pauses while a planet is focused (hovered/selected).
-    if (!activeId) simTime.current += Math.min(delta, 0.05);
+    const dt = Math.min(delta, 0.05);
+    if (!activeId) simTime.current += dt;
     const t = simTime.current;
 
     if (curPos.current.length !== nodes.length * 3) {
@@ -178,15 +313,19 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
       pos[i * 3 + 1] = p[1];
       pos[i * 3 + 2] = p[2];
       const mesh = planetRefs.current.get(node.id);
-      if (mesh) mesh.position.set(p[0], p[1], p[2]);
+      if (mesh) {
+        mesh.position.set(p[0], p[1], p[2]);
+        mesh.rotation.y += dt * spinSpeeds[i];
+      }
     });
 
     writeEdges(baseLines, edges, pos);
     writeEdges(hop2Lines, hop2Edges, pos);
     writeEdges(hop1Lines, hop1Edges, pos);
 
-    if (sunRef.current) sunRef.current.rotation.y += delta * 0.15;
-    if (beltRef.current) beltRef.current.rotation.y += delta * 0.012;
+    if (sunRef.current) sunRef.current.rotation.y += dt * 0.15;
+    if (spiralRef.current) spiralRef.current.rotation.y += dt * 0.008;
+    if (raysMatRef.current) raysMatRef.current.rotation += dt * 0.02;
     if (ringRef.current && activeId) {
       const i = indexById.get(activeId);
       if (i !== undefined) {
@@ -209,7 +348,49 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
 
   return (
     <group>
-      <Stars radius={70} depth={45} count={2600} factor={4} saturation={0} fade speed={0.7} />
+      <Stars radius={70} depth={45} count={2200} factor={4} saturation={0} fade speed={0.7} />
+
+      {/* Bright stars with diffraction spikes (deep-field look) */}
+      {spikeStars.map((s, i) => (
+        <sprite key={i} position={s.pos} scale={[s.scale, s.scale, 1]}>
+          <spriteMaterial
+            map={raysTex}
+            rotation={s.rot}
+            transparent
+            opacity={0.75}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </sprite>
+      ))}
+
+      {/* Spiral galaxy arms (reference photo 1) */}
+      <group ref={spiralRef}>
+        <points geometry={spiralGeos.arms} frustumCulled={false}>
+          <pointsMaterial
+            size={0.05}
+            map={softTex}
+            vertexColors
+            transparent
+            opacity={0.7}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            sizeAttenuation
+          />
+        </points>
+        <points geometry={spiralGeos.knots} frustumCulled={false}>
+          <pointsMaterial
+            size={0.16}
+            map={softTex}
+            vertexColors
+            transparent
+            opacity={0.8}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            sizeAttenuation
+          />
+        </points>
+      </group>
 
       {/* ---------- core sun (your Second Brain) ---------- */}
       <mesh
@@ -236,30 +417,32 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
           toneMapped={false}
         />
       </mesh>
-      <sprite scale={[5.2, 5.2, 1]}>
+      {/* Elliptical galactic-core glow + round halo + slow rays */}
+      <sprite scale={[7.2, 3.6, 1]}>
+        <spriteMaterial map={glowTex} transparent depthWrite={false} blending={THREE.AdditiveBlending} opacity={0.5} />
+      </sprite>
+      <sprite scale={[4.8, 4.8, 1]}>
+        <spriteMaterial map={glowTex} transparent depthWrite={false} blending={THREE.AdditiveBlending} opacity={0.85} />
+      </sprite>
+      <sprite scale={[7, 7, 1]}>
         <spriteMaterial
-          map={glowTex}
+          ref={raysMatRef}
+          map={raysTex}
           transparent
           depthWrite={false}
           blending={THREE.AdditiveBlending}
-          opacity={0.9}
+          opacity={0.55}
         />
       </sprite>
 
-      {/* ---------- orbit rings + asteroid belt ---------- */}
+      {/* ---------- orbit rings ---------- */}
       <lineSegments geometry={ringGeo} frustumCulled={false}>
         <lineBasicMaterial vertexColors transparent opacity={0.16} depthWrite={false} />
       </lineSegments>
-      <points ref={beltRef} geometry={beltGeo} frustumCulled={false}>
-        <pointsMaterial
-          color="#94a3b8"
-          size={0.035}
-          sizeAttenuation
-          transparent
-          opacity={0.5}
-          depthWrite={false}
-        />
-      </points>
+
+      {/* ---------- comets ---------- */}
+      <Comet A={5.6} B={4.4} speed={0.22} phase={0.8} incl={0.22} glowTex={glowTex} />
+      <Comet A={6.4} B={3.9} speed={-0.16} phase={3.4} incl={-0.15} glowTex={glowTex} />
 
       {/* ---------- links (live between revolving planets) ---------- */}
       <lineSegments geometry={baseLines.geo} frustumCulled={false}>
@@ -277,7 +460,7 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
         const dist = hops.get(node.id);
         const isActive = node.id === activeId;
         const dimmed = hasFocus && dist === undefined;
-        const color = kindColor(node.kind);
+        const tex = texById.get(node.id);
         const baseScale = node.radius * (isActive ? 1.65 : dist === 1 ? 1.3 : 1);
         return (
           <mesh
@@ -297,16 +480,41 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
             }}
           >
             <meshStandardMaterial
-              color={dimmed ? "#22314d" : isActive ? "#ffffff" : color}
-              emissive={dimmed ? "#0b1220" : isActive ? "#f59e0b" : color}
-              emissiveIntensity={
-                dimmed ? 0.25 : isActive ? 1.5 : dist === 1 ? 1.15 : dist === 2 ? 0.6 : 0.45
-              }
-              roughness={0.45}
+              map={tex}
+              emissiveMap={tex}
+              color={dimmed ? "#334155" : "#ffffff"}
+              emissive={dimmed ? "#0b1220" : "#ffffff"}
+              emissiveIntensity={dimmed ? 0.12 : isActive ? 0.5 : dist === 1 ? 0.42 : dist === 2 ? 0.3 : 0.22}
+              roughness={0.75}
               metalness={0.05}
               transparent={dimmed}
               opacity={dimmed ? 0.45 : 1}
             />
+            {/* Saturn-style ring on some planets (reference photo 2) */}
+            {node.hasRing && !dimmed && (
+              <mesh geometry={saturnGeo} rotation={[-Math.PI / 2 + 0.45, 0, 0.3]}>
+                <meshBasicMaterial
+                  color={node.kind === "documents" ? "#d8c9a3" : "#b8c4d4"}
+                  transparent
+                  opacity={0.32}
+                  side={THREE.DoubleSide}
+                  depthWrite={false}
+                />
+              </mesh>
+            )}
+            {/* Atmosphere rim on Earth-like notes */}
+            {node.kind === "notes" && !dimmed && (
+              <mesh geometry={nodeGeo} scale={1.22}>
+                <meshBasicMaterial
+                  color="#38bdf8"
+                  side={THREE.BackSide}
+                  transparent
+                  opacity={0.16}
+                  depthWrite={false}
+                  blending={THREE.AdditiveBlending}
+                />
+              </mesh>
+            )}
           </mesh>
         );
       })}

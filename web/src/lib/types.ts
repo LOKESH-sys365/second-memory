@@ -45,6 +45,8 @@ export interface BrainNode extends BrainNodeRaw {
   /** Planet radius in scene units. */
   radius: number;
   orbit: OrbitInfo;
+  /** Saturn-style ring (deterministic per document). */
+  hasRing: boolean;
 }
 
 export interface SourceHit {

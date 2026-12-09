@@ -1,6 +1,6 @@
 {
   "name": "second-brain-web",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Phase 3 frontend: your vault as a revolving solar system (Next.js + React Three Fiber).",
   "scripts": {
