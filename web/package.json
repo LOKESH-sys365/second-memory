@@ -1,0 +1,26 @@
+{
+  "name": "second-brain-web",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Phase 2 frontend: a 3D brain view of the Second Brain vault (Next.js + React Three Fiber).",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.0",
+    "@react-three/fiber": "^9.3.0",
+    "next": "^15.3.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.180.0",
+    "typescript": "^5.8.3"
+  }
+}

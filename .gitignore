@@ -8,3 +8,8 @@ data/*.db-shm
 *.egg-info/
 build/
 dist/
+# Phase 2 web frontend
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+*.tsbuildinfo

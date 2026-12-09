@@ -22,8 +22,8 @@ the location in it, and the original words. No made-up answers.
 local-AI answers with forced citations · honest “not found” when the
 vault has no answer.
 
-**Later phases (roadmap, not built yet):** meaning-based embedding
-search (Phase 2) · app window UI + auto-watch folder (Phase 3).
+**Later phases:** Phase 2 — 3D brain frontend (built, see below) ·
+Phase 3 — meaning-based embedding search, auto-watch folder.
 
 ---
 
@@ -172,3 +172,46 @@ folder import · PDF page provenance.
 - Python ≥ 3.11 (core: **zero pip installs** — sqlite3/FTS5 is built in)
 - Optional: Ollama (`llama3.2:3b` already on this machine) for AI answers
 - Optional: `pip install -e ".[pdf]"` for PDF support
+- Phase 2 UI: Node ≥ 18 (`web/node_modules` via `npm install`)
+
+---
+
+## Phase 2 — 3D Brain Frontend (Next.js + Three.js)
+
+The vault as a living brain: every document is a glowing node inside a
+faint cortex shell; links between documents are synapse edges. Built with
+**Next.js 15 + React Three Fiber + Drei** in `web/`, talking to the same
+Python engine (single source of truth — no logic duplicated in JS).
+
+```powershell
+cd C:\Users\Dell\second-brain\web
+npm install   # first time only
+npm run dev   # http://localhost:3000   (or: npm run build && npm start)
+```
+
+**In the UI you can:** drag to orbit · click a node · search the vault
+(top bar, results jump you to the node) · **Ask** (bottom bar, local AI
+answers only from your sources, exact-source cards open the document) ·
+**+ Note** / **Upload** (saved into the vault and indexed instantly) ·
+**⟳** rebuild the brain from the vault.
+
+### The three performance/readability rules
+
+| Rule | How Phase 2 honours it |
+|---|---|
+| Too many links → white noise | **All** edges render in one faint base layer (15% opacity). Only edges within **1 hop (amber)** / **2 hops (teal)** of the hovered/selected node light up; everything else dims. The graph builder also prunes shared-word edges to the top-4 per document (+ explicit `[[wikilinks]]` always kept). |
+| Mobile heat | **No bloom/post-processing anywhere** (glow is emissive material). On small/coarse-pointer screens the app never creates a WebGL context: it swaps to a **static 2D canvas** that redraws only on interaction — no animation loop draining battery. (`2D · battery saver` badge in the legend.) |
+| Unreadable labels | **Zero floating text tags.** The active node's name is one small HUD chip (bottom-left); all explanation — excerpt, terms, hash, 1-hop/2-hop neighbours, cited answers — lives in the **side drawer** (bottom sheet on mobile). |
+
+### How the brain is built
+
+- `python -m second_brain graph --json` → nodes (documents) + edges
+  (`[[wikilinks]]` = strong links; TF-IDF shared vocabulary = similarity),
+  served by `web/src/app/api/graph`; search/ask/notes/import/status have
+  matching JSON routes over the same engine.
+- Node positions are computed deterministically in `web/src/lib/graph.ts`:
+  clustered by vault folder (notes/documents/inbox) inside a brain-shaped
+  ellipsoid, spring-relaxed so linked nodes sit close, then recentered.
+- Desktop: `BrainScene3D.tsx` (R3F Canvas, DPR capped at 1.75, `OrbitControls`
+  from Drei, three `lineSegments` layers: base / 2-hop / 1-hop).
+  Mobile: `BrainCanvas2D.tsx` (same projection math, drag-rotate + tap).
