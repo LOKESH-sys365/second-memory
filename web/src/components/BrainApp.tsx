@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Phase 2 shell: 3D brain canvas + HUD + side drawer.
+ * Interface: 3D canvas + HUD + side drawer.
  *
  * Layout rules from the brief:
  *  - Most links faint; only 1–2 hops from the active node light up.
@@ -150,7 +150,7 @@ export default function BrainApp({ initial, initialError }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, drawerMode]);
 
-  /* ---------------- Phase 4: Downloads + missing ---------------- */
+  /* ---------------- Downloads + missing ---------------- */
   const fetchMissing = useCallback(async () => {
     try {
       const res = await fetch("/api/missing");
@@ -361,9 +361,7 @@ export default function BrainApp({ initial, initialError }: Props) {
       {/* Header HUD */}
       <header className="hud hud-top">
         <div className="brand">
-          <span className="brand-icon" aria-hidden>🧠</span>
           <span className="brand-name">Second Brain</span>
-          <span className="phase-badge">Phase 4 · Downloads</span>
         </div>
 
         <div className="hud-stats" aria-label="Vault statistics">
@@ -396,7 +394,7 @@ export default function BrainApp({ initial, initialError }: Props) {
             <input
               className="hud-input"
               type="search"
-              placeholder="Search your vault…"
+              placeholder="Search documents…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => searchHits.length > 0 && setSearchOpen(true)}
@@ -429,7 +427,7 @@ export default function BrainApp({ initial, initialError }: Props) {
           </div>
 
           <button className="hud-btn" onClick={() => setNoteOpen((v) => !v)}>
-            + Note
+            New note
           </button>
           <button className="hud-btn" onClick={() => uploadRef.current?.click()}>
             Upload
@@ -440,7 +438,7 @@ export default function BrainApp({ initial, initialError }: Props) {
             disabled={scanningDl}
             title="Scan Downloads (~/Downloads): documents only — installers, zips and junk are filtered out"
           >
-            {scanningDl ? "Scanning…" : "⤓ Downloads"}
+            {scanningDl ? "Scanning…" : "Rescan"}
           </button>
           <input
             ref={uploadRef}
@@ -469,7 +467,7 @@ export default function BrainApp({ initial, initialError }: Props) {
         <div className="hud missing-card" role="alert">
           <div className="missing-card-head">
             <strong>
-              Title: {firstMissing.path.split(/[\\/]/).pop()} is no longer in Downloads
+              {firstMissing.path.split(/[\\/]/).pop()} is no longer in Downloads
             </strong>
             <button
               className="icon-btn"
@@ -482,8 +480,8 @@ export default function BrainApp({ initial, initialError }: Props) {
             </button>
           </div>
           <p>
-            Body: The file was moved or deleted. Its saved notes are still in your
-            Second Brain—remove them or keep them archived?
+            The file was moved or deleted. Its saved notes are still in your
+            Second Brain — remove them, or keep them archived?
           </p>
           {missingList.length > 1 && (
             <p className="missing-more">
@@ -547,7 +545,7 @@ export default function BrainApp({ initial, initialError }: Props) {
       {/* Left HUD stack: legend + single label chip (never floating tags) */}
       <div className="hud-left-stack">
       <div className="hud hud-legend" aria-label="Legend">
-        <span><i className="dot" style={{ background: "#ffe9a8", boxShadow: "0 0 7px #f59e0b" }} /> brain core</span>
+        <span><i className="dot" style={{ background: "#e8a33d" }} /> Core</span>
         <span><i className="dot" style={{ background: "#22d3ee" }} /> notes</span>
         <span><i className="dot" style={{ background: "#a78bfa" }} /> documents</span>
         <span><i className="dot" style={{ background: "#34d399" }} /> downloads</span>
@@ -568,7 +566,7 @@ export default function BrainApp({ initial, initialError }: Props) {
           </>
         ) : (
           <span className="hud-active-hint">
-            {isMobile ? "Drag to rotate · tap a planet" : "Planets revolve around your core — click one to explore"}
+            {isMobile ? "Drag to rotate · Tap a planet" : "Drag to rotate · Select a planet"}
           </span>
         )}
       </div>
@@ -601,7 +599,7 @@ export default function BrainApp({ initial, initialError }: Props) {
         <input
           className="ask-input"
           type="text"
-          placeholder="Ask your brain… e.g. When was the budget approved?"
+          placeholder="Ask a question about your documents…"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           aria-label="Ask a question"
@@ -622,10 +620,10 @@ export default function BrainApp({ initial, initialError }: Props) {
       {/* Empty / error states */}
       {graph && nodes.length === 0 && drawerMode === null && (
         <div className="center-card">
-          <h2>Your brain is empty — for now</h2>
-          <p>Add a note, upload a document, or drop files into <code>vault/inbox</code> and press ⟳.</p>
+          <h2>No documents yet</h2>
+          <p>Add a note, upload a document, or rescan your Downloads folder.</p>
           <button className="primary-btn" onClick={() => setNoteOpen(true)}>
-            + Add your first note
+            Add a note
           </button>
         </div>
       )}

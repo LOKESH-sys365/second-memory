@@ -10,7 +10,7 @@ export interface BrainNodeRaw {
   chunkCount: number;
   excerpt: string;
   terms: string[];
-  /** present | missing | archived (source-file state, Phase 4). */
+  /** present | missing | archived (source-file state). */
   status: string;
 }
 
@@ -29,7 +29,7 @@ export interface GraphPayload {
   stats: { docs: number; chunks: number; edges: number };
 }
 
-/** Orbital parameters for the Phase 3 solar-system theme. */
+/** Orbital parameters for the solar-system layout. */
 export interface OrbitInfo {
   /** Orbit radius around the core sun (scene units). */
   radius: number;

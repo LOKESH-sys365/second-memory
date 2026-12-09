@@ -52,12 +52,12 @@ def _print_stats(stats: dict) -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="second-brain",
-        description="Second Brain (Phase 1): save notes/documents, search them, "
+        description="Second Brain: save notes/documents, search them, "
                     "ask questions answered only from exact sources.",
     )
     p.add_argument("--root", default=None,
                    help="Project folder (default: current folder / auto-detected)")
-    p.add_argument("--version", action="version", version=f"second-brain {__version__} (phase 4)")
+    p.add_argument("--version", action="version", version=f"second-brain {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
     a = sub.add_parser("add", help="Save a note into vault/notes/")

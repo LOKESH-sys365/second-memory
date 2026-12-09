@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 
 /**
- * Server-only bridge to the Phase 1 Python engine.
+ * Server-only bridge to the Python engine.
  * The Python package in ../src is the single source of truth for
  * vault/search/ask/graph — the web UI never reimplements it.
  * Only import this from Route Handlers / Server Components.

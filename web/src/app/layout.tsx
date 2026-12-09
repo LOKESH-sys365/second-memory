@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Second Brain — Phase 4 · Solar System",
+  title: "Second Brain",
   description:
-    "Your notes and documents as planets revolving around your brain core. Search and ask; every answer traces back to the exact source.",
+    "Search and ask your documents. Every answer cites its exact source.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

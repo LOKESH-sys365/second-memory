@@ -1,7 +1,7 @@
 import type { BrainEdgeRaw, BrainNode, BrainNodeRaw, OrbitInfo, Vec3 } from "./types";
 
 /* ------------------------------------------------------------------ */
-/* Phase 3 theme: SOLAR SYSTEM / GALAXY.                                */
+/* Layout: SOLAR SYSTEM.                                               */
 /*                                                                     */
 /* The core sun sits at the centre. Each document is a planet with a  */
 /* deterministic orbit: kind decides the orbital ring (notes inner,   */
@@ -194,54 +194,6 @@ export function starPoints(count: number, seed = 1234567): Vec3[] {
     const r = 8 + rand() * 6;
     const s = Math.sqrt(1 - u * u);
     pts.push([r * s * Math.cos(t), r * u * 0.7, r * s * Math.sin(t)]);
-  }
-  return pts;
-}
-
-export interface SpiralPoint {
-  p: Vec3;
-  /** RGB 0..1 */
-  c: [number, number, number];
-  /** Pink nebula knot (drawn slightly bigger). */
-  knot: boolean;
-}
-
-/**
- * Logarithmic spiral galaxy arms (inspired by the reference photos):
- * warm core near the centre, blue-white arms winding outward, a few
- * pink star-forming knots. Pure math, deterministic — shared by the
- * 3D point clouds and the 2D canvas backdrop.
- */
-export function galaxySpiral(count: number, seed = 424242): SpiralPoint[] {
-  const rand = mulberry32(seed);
-  const ARMS = 3;
-  const pts: SpiralPoint[] = [];
-  for (let i = 0; i < count; i++) {
-    const arm = i % ARMS;
-    const t = Math.pow(rand(), 1.05);
-    const radius = 0.65 + t * 4.4;
-    const twist = Math.log(radius / 0.65) * 1.15;
-    const armAngle = (arm * Math.PI * 2) / ARMS;
-    const spread = (0.14 + radius * 0.045) * ((rand() + rand() + rand() - 1.5) / 1.5) * 2;
-    const a = armAngle + twist + spread * 0.6;
-    const r = radius + spread;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    const y = (rand() - 0.5) * (0.1 + radius * 0.045);
-
-    const knot = rand() < 0.07;
-    let c: [number, number, number];
-    if (knot) {
-      c = [1.0, 0.48, 0.58]; // pink nebula knot
-    } else if (radius < 1.3) {
-      const f = radius / 1.3; // warm core -> blue arm
-      c = [1.0 - 0.35 * f, 0.91 - 0.18 * f, 0.77 - 0.05 * f];
-    } else {
-      const f = Math.min((radius - 1.3) / 2.2, 1);
-      c = [0.65 - 0.2 * f, 0.78 - 0.08 * f, 1.0];
-    }
-    const bright = 0.55 + rand() * 0.45;
-    pts.push({ p: [x, y, z], c: [c[0] * bright, c[1] * bright, c[2] * bright], knot });
   }
   return pts;
 }

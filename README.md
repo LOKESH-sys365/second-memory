@@ -284,3 +284,13 @@ additive accretion disc with concentric arc streaks, distant teal/purple
 nebula cloud sprites, teal-headed comets with long pale ion tails, warmer
 sun light; the 2D renderer mirrors it with accretion ring strokes,
 granulation-speckled sun, teal comet streaks, and CSS nebula washes.
+
+## Professional interface (v1.0)
+
+The frontend was restyled as a clean, professional tool: flat dark
+panels, hairline borders, one muted accent, no phase badges or emoji
+branding, and no decorative effects (accretion disc, nebula clouds,
+comets, sun rays, planet rings and spiral streams removed). What remains is the
+working core: revolving planets with procedural surfaces, faint links
+that light up 1–2 hops from the selection, the side drawer, Downloads
+rescan, and the ask-before-delete prompt — all functionality unchanged.
