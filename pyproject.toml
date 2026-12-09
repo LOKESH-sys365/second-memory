@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "second-brain"
+version = "0.1.0"
+description = "Personal second brain: save notes/documents, search them, and get AI answers that always cite the exact source."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+# Only needed to index PDF files. Core (md/txt) works with zero installs.
+pdf = ["PyMuPDF>=1.24"]
+
+[project.scripts]
+second-brain = "second_brain.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
