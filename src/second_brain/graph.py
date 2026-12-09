@@ -38,7 +38,8 @@ def _kind_of(rel_path: str) -> str:
     # vault/<kind>/... -> notes|documents|inbox
     if len(parts) >= 2 and parts[0] == "vault":
         return parts[1]
-    return "other"
+    # Anything else is an external source folder (Phase 4: Downloads).
+    return "downloads"
 
 
 def _resolve_link(target: str, by_key: dict[str, str]) -> str | None:
@@ -50,7 +51,8 @@ def build_graph(paths: Paths) -> dict:
     conn = connect(paths)
     try:
         docs = [dict(r) for r in conn.execute(
-            "SELECT path, title, sha256, size_bytes, chunk_count FROM documents ORDER BY path"
+            "SELECT path, title, sha256, size_bytes, chunk_count, status"
+            " FROM documents ORDER BY path"
         ).fetchall()]
         chunk_rows = conn.execute(
             "SELECT d.path AS path, c.text AS text, c.chunk_index AS idx"
@@ -83,6 +85,7 @@ def build_graph(paths: Paths) -> dict:
             "chunkCount": doc["chunk_count"],
             "excerpt": excerpt,
             "terms": [t for t, _ in counters[path].most_common(5)],
+            "status": doc.get("status") or "present",
         })
 
     # TF-IDF vectors

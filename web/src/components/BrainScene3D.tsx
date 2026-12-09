@@ -460,6 +460,8 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
         const dist = hops.get(node.id);
         const isActive = node.id === activeId;
         const dimmed = hasFocus && dist === undefined;
+        const isMissing = node.status === "missing";
+        const isArchived = node.status === "archived";
         const tex = texById.get(node.id);
         const baseScale = node.radius * (isActive ? 1.65 : dist === 1 ? 1.3 : 1);
         return (
@@ -482,16 +484,18 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
             <meshStandardMaterial
               map={tex}
               emissiveMap={tex}
-              color={dimmed ? "#334155" : "#ffffff"}
-              emissive={dimmed ? "#0b1220" : "#ffffff"}
-              emissiveIntensity={dimmed ? 0.12 : isActive ? 0.5 : dist === 1 ? 0.42 : dist === 2 ? 0.3 : 0.22}
+              color={dimmed ? "#334155" : isMissing ? "#5b6b82" : isArchived ? "#9aa7ba" : "#ffffff"}
+              emissive={dimmed || isMissing ? "#0b1220" : "#ffffff"}
+              emissiveIntensity={
+                dimmed || isMissing ? 0.08 : isArchived ? 0.16 : isActive ? 0.5 : dist === 1 ? 0.42 : dist === 2 ? 0.3 : 0.22
+              }
               roughness={0.75}
               metalness={0.05}
-              transparent={dimmed}
-              opacity={dimmed ? 0.45 : 1}
+              transparent={dimmed || isMissing || isArchived}
+              opacity={dimmed ? 0.45 : isMissing ? 0.55 : isArchived ? 0.8 : 1}
             />
             {/* Saturn-style ring on some planets (reference photo 2) */}
-            {node.hasRing && !dimmed && (
+            {node.hasRing && !dimmed && !isMissing && (
               <mesh geometry={saturnGeo} rotation={[-Math.PI / 2 + 0.45, 0, 0.3]}>
                 <meshBasicMaterial
                   color={node.kind === "documents" ? "#d8c9a3" : "#b8c4d4"}

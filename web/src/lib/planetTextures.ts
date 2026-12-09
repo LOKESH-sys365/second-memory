@@ -184,6 +184,7 @@ export function planetTexture(seedInfo: PlanetSeed): THREE.CanvasTexture {
       canvas = earthTexture(rand);
       break;
     case "documents":
+    case "downloads":
       canvas = gasTexture(rand);
       break;
     case "inbox":

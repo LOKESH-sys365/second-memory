@@ -37,6 +37,7 @@ function mulberry32(seed: number) {
 export const KIND_ORBIT_RADII: Record<string, number> = {
   notes: 2.15,
   documents: 3.35,
+  downloads: 3.35,
   inbox: 4.35,
   other: 2.75,
 };
@@ -44,6 +45,7 @@ export const KIND_ORBIT_RADII: Record<string, number> = {
 const KIND_ORDER: Record<string, number> = {
   notes: 0,
   documents: 1,
+  downloads: 1,
   inbox: 2,
   other: 3,
 };
@@ -51,6 +53,7 @@ const KIND_ORDER: Record<string, number> = {
 const KIND_ANGLE_OFFSET: Record<string, number> = {
   notes: 0,
   documents: 2.1,
+  downloads: 2.8,
   inbox: 4.2,
   other: 5.3,
 };
@@ -172,6 +175,8 @@ export function kindColor(kind: string): string {
       return "#22d3ee";
     case "documents":
       return "#a78bfa";
+    case "downloads":
+      return "#34d399";
     case "inbox":
       return "#fbbf24";
     default:

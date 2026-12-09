@@ -247,3 +247,33 @@ some ringed like Saturn — cratered inbox worlds); planets spin on their
 axes; diffraction-spike bright stars; sun rays; two comets with fading
 additive tails. The 2D renderer mirrors the look (spiral dots, sun-lit
 gradient planets, ring ellipses, comet streaks) in its static snapshot.
+
+---
+
+## Phase 4 — Downloads Folder (watchdog, filtered, ask-before-delete)
+
+Downloads is the one external source folder. Filtering is strict —
+**only documents are read** (`.pdf .txt .md .markdown`, ≤64 MB, non-hidden,
+non-partial); installers (`.exe/.msi`), zips, media, and junk are skipped
+with a recorded reason. Files are indexed **in place** — originals are
+never moved or modified.
+
+```powershell
+pip install watchdog          # or: pip install -e ".[watch]"
+python -m second_brain downloads scan     # one filtered scan (report printed)
+python -m second_brain downloads watch    # keep watching (Ctrl+C to stop)
+```
+
+When an indexed file is deleted/moved out of Downloads, the watcher marks
+it `status="missing"` in the DB — **nothing is ever removed without you**:
+
+> **Title:** notes.pdf is no longer in Downloads
+> **Body:** The file was moved or deleted. Its saved notes are still in
+> your Second Brain—remove them or keep them archived?
+
+Decide in the web UI prompt card (or CLI):
+`python -m second_brain missing list|remove <path>|archive <path>`.
+Missing planets render greyed; archived ones stay in the brain flagged;
+re-scanning a file that reappears restores it to `present`.
+First real scan: **23 documents indexed (1,712 chunks), 60 files filtered
+out, 0 errors**.

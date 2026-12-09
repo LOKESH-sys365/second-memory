@@ -256,6 +256,52 @@ html, body {
 .source-path { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--cyan); word-break: break-all; }
 .source-excerpt { font-size: 13px; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* ---------- Phase 4: missing-file prompt + status ---------- */
+.missing-pill {
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+}
+.missing-card {
+  top: 84px; left: 50%; transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  z-index: 45;
+  padding: 14px 16px;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+.missing-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.missing-card p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.missing-more { color: var(--amber) !important; font-size: 13px !important; }
+.missing-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.btn-danger {
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-danger:hover { background: rgba(220, 38, 38, 0.28); }
+.drawer-banner {
+  margin: 14px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.1);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.drawer-banner p { margin: 6px 0 0; color: var(--muted); line-height: 1.55; }
+.status-chip {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border);
+}
+.status-chip.missing { color: #fcd34d; border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.12); }
+.status-chip.archived { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.5); background: rgba(167, 139, 250, 0.12); }
+
 /* ---------- Ask bar ---------- */
 .ask-bar {
   position: absolute; z-index: 20;
@@ -319,6 +365,7 @@ html, body {
     width: auto;
     max-height: 52vh;
   }
+  .missing-card { top: 130px; left: 8px; right: 8px; width: auto; transform: none; }
   .hud-left-stack { bottom: auto; top: 122px; }
   .hud-legend { display: none; }
   .ask-bar { bottom: 8px; }

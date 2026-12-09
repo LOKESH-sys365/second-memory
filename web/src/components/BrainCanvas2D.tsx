@@ -25,6 +25,7 @@ import {
 const PLANET_GRADIENTS: Record<string, [string, string, string]> = {
   notes: ["#a5f3fc", "#0284c7", "#082f49"],
   documents: ["#ddd6fe", "#8b5cf6", "#2e1065"],
+  downloads: ["#a7f3d0", "#059669", "#064e3b"],
   inbox: ["#fde68a", "#d97706", "#451a03"],
   other: ["#e2e8f0", "#64748b", "#1e293b"],
 };
@@ -236,12 +237,15 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       const dist = hops.get(p.node.id);
       const dimmed = hops.size > 0 && dist === undefined;
       const isActive = p.node.id === activeId;
+      const isMissing = p.node.status === "missing";
       const r = isActive ? p.r * 1.6 : dist === 1 ? p.r * 1.3 : p.r;
-      ctx.globalAlpha = dimmed ? 0.35 : 1;
+      ctx.globalAlpha = dimmed ? 0.35 : isMissing ? 0.55 : 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       if (isActive) {
         ctx.fillStyle = "#ffffff";
+      } else if (isMissing) {
+        ctx.fillStyle = "#5b6b82";
       } else {
         // Sun-lit sphere: highlight shifted toward the core sun (screen centre)
         const palette = PLANET_GRADIENTS[p.node.kind] ?? PLANET_GRADIENTS.other;
@@ -257,7 +261,7 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
         ctx.fillStyle = grad;
       }
       ctx.fill();
-      if (p.node.hasRing && !dimmed) {
+      if (p.node.hasRing && !dimmed && !isMissing) {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(-0.42);

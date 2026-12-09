@@ -14,6 +14,8 @@ dependencies = []
 [project.optional-dependencies]
 # Only needed to index PDF files. Core (md/txt) works with zero installs.
 pdf = ["PyMuPDF>=1.24"]
+# Folder watching (Downloads watcher). pip install -e ".[watch]"
+watch = ["watchdog>=4.0"]
 
 [project.scripts]
 second-brain = "second_brain.cli:main"

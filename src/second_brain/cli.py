@@ -10,7 +10,15 @@ from . import __version__
 from .answer import ask, format_citation
 from .config import get_paths
 from .graph import build_graph
-from .store import index_all, indexed_counts, list_documents, search
+from .store import (
+    index_all,
+    indexed_counts,
+    list_documents,
+    pending_missing,
+    remove_document,
+    search,
+    set_document_status,
+)
 from .vault import VAULT_SUBDIRS, import_path, list_vault_files, save_note
 
 
@@ -19,6 +27,7 @@ def _hit_dict(hit) -> dict:
         "path": hit.doc_path, "title": hit.title, "sha256": hit.doc_sha256,
         "chunkIndex": hit.chunk_index, "text": hit.text,
         "startLine": hit.start_line, "endLine": hit.end_line, "page": hit.page,
+        "status": getattr(hit, "status", "present"),
     }
 
 
@@ -48,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--root", default=None,
                    help="Project folder (default: current folder / auto-detected)")
-    p.add_argument("--version", action="version", version=f"second-brain {__version__} (phase 3)")
+    p.add_argument("--version", action="version", version=f"second-brain {__version__} (phase 4)")
     sub = p.add_subparsers(dest="command", required=True)
 
     a = sub.add_parser("add", help="Save a note into vault/notes/")
@@ -86,6 +95,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     g = sub.add_parser("graph", help="Brain graph JSON: documents as nodes, links as edges")
     g.add_argument("--json", action="store_true", help="Machine-readable output (Phase 2 web UI)")
+
+    dl = sub.add_parser("downloads", help="Downloads folder (Phase 4): filtered scan + watch")
+    dl_sub = dl.add_subparsers(dest="downloads_command", required=True)
+    sc = dl_sub.add_parser("scan", help="Index documents from Downloads (junk/installers/zips skipped)")
+    sc.add_argument("--folder", default=None, help="Folder to scan (default: ~/Downloads)")
+    sc.add_argument("--json", action="store_true", help="Machine-readable output (Phase 4 web UI)")
+    wa = dl_sub.add_parser("watch", help="Watch Downloads; deleted docs are marked missing, never auto-deleted")
+    wa.add_argument("--folder", default=None, help="Folder to watch (default: ~/Downloads)")
+
+    mi = sub.add_parser("missing", help="Decide what happens to missing-source documents")
+    mi_sub = mi.add_subparsers(dest="missing_command", required=True)
+    ml = mi_sub.add_parser("list", help="List documents awaiting your remove/archive decision")
+    ml.add_argument("--json", action="store_true", help="Machine-readable output (Phase 4 web UI)")
+    mr = mi_sub.add_parser("remove", help="Remove a document and its saved notes from the brain")
+    mr.add_argument("path", help="Exact stored path (from `missing list`)")
+    mr.add_argument("--json", action="store_true", help="Machine-readable output (Phase 4 web UI)")
+    ma = mi_sub.add_parser("archive", help="Keep a missing document's notes, marked archived")
+    ma.add_argument("path", help="Exact stored path (from `missing list`)")
+    ma.add_argument("--json", action="store_true", help="Machine-readable output (Phase 4 web UI)")
     return p
 
 
@@ -186,6 +214,64 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Brain graph: {s['docs']} node(s), {s['edges']} edge(s), {s['chunks']} chunk(s).")
             print("Use --json for the machine-readable graph (Phase 2 web UI).")
         return 0
+
+    if args.command == "downloads":
+        from pathlib import Path as _P
+
+        from .downloads import scan_downloads
+
+        folder = _P(args.folder) if getattr(args, "folder", None) else None
+        if args.downloads_command == "scan":
+            report = scan_downloads(paths, folder)
+            if as_json:
+                _emit(report)
+                return 0
+            print(f"Folder: {report['folder']}")
+            print(f"Indexed {len(report['indexed'])} document(s), "
+                  f"{len(report['unchanged'])} unchanged, "
+                  f"{len(report['skipped'])} skipped (filtered), "
+                  f"{len(report['errors'])} error(s).")
+            for err in report["errors"]:
+                print(f"  error: {err['path']} — {err['reason']}")
+            return 0
+        # watch
+        from .watcher import watch_downloads
+
+        try:
+            watch_downloads(paths, folder)
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        return 0
+
+    if args.command == "missing":
+        if args.missing_command == "list":
+            missing = pending_missing(paths)
+            if as_json:
+                _emit({"missing": missing})
+                return 0
+            if not missing:
+                print("No missing documents pending a decision.")
+                return 0
+            for d in missing:
+                print(f"{d['path']} — {d['title']}")
+                print("  The file was moved or deleted. Its saved notes are still in your "
+                      "Second Brain—remove them or keep them archived?")
+            return 0
+        if args.missing_command == "remove":
+            done = remove_document(paths, args.path)
+            if as_json:
+                _emit({"path": args.path, "removed": done})
+                return 0
+            print(f"Removed from brain: {args.path}" if done else f"Not found: {args.path}")
+            return 0 if done else 1
+        # archive
+        done = set_document_status(paths, args.path, "archived")
+        if as_json:
+            _emit({"path": args.path, "archived": done})
+            return 0
+        print(f"Kept archived: {args.path}" if done else f"Not found: {args.path}")
+        return 0 if done else 1
 
     if args.command == "status":
         files = list_vault_files(paths)

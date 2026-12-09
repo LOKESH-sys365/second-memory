@@ -16,6 +16,7 @@ import dynamic from "next/dynamic";
 import type {
   AskPayload,
   GraphPayload,
+  MissingDoc,
   SourceHit,
   StatusPayload,
 } from "@/lib/types";
@@ -70,6 +71,10 @@ export default function BrainApp({ initial, initialError }: Props) {
   const [noteTitle, setNoteTitle] = useState("");
   const [noteText, setNoteText] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+
+  const [missingList, setMissingList] = useState<MissingDoc[]>([]);
+  const [dismissedMissing, setDismissedMissing] = useState<string[]>([]);
+  const [scanningDl, setScanningDl] = useState(false);
 
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -144,6 +149,71 @@ export default function BrainApp({ initial, initialError }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, drawerMode]);
+
+  /* ---------------- Phase 4: Downloads + missing ---------------- */
+  const fetchMissing = useCallback(async () => {
+    try {
+      const res = await fetch("/api/missing");
+      const data = await res.json();
+      if (res.ok && !data.error) setMissingList((data.missing as MissingDoc[]) ?? []);
+    } catch {
+      /* watcher UI is best-effort polling */
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchMissing();
+    const iv = setInterval(() => void fetchMissing(), 10000);
+    return () => clearInterval(iv);
+  }, [fetchMissing]);
+
+  const decideMissing = useCallback(
+    async (path: string, decision: "remove" | "archive") => {
+      try {
+        const res = await fetch("/api/missing/decide", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path, decision }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error ?? "Decision failed");
+        const name = path.split(/[\\/]/).pop() ?? path;
+        setNotice(
+          decision === "remove"
+            ? `Removed ${name} and its saved notes from your brain.`
+            : `Kept ${name} archived in your brain.`,
+        );
+        setMissingList((prev) => prev.filter((m) => m.path !== path));
+        await fetchMissing();
+        await refresh();
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : "Decision failed");
+      }
+    },
+    [fetchMissing, refresh],
+  );
+
+  const scanDownloads = useCallback(async () => {
+    if (scanningDl) return;
+    setScanningDl(true);
+    setNotice("Scanning Downloads — documents only, installers/zips/junk are filtered out…");
+    try {
+      const res = await fetch("/api/downloads/scan", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error ?? "Scan failed");
+      const n = (k: string) => (Array.isArray(data[k]) ? data[k].length : 0);
+      setNotice(
+        `Downloads: ${n("indexed")} indexed, ${n("unchanged")} unchanged, ` +
+          `${n("skipped")} skipped (filtered), ${n("errors")} error(s).`,
+      );
+      await fetchMissing();
+      await refresh();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Downloads scan failed");
+    } finally {
+      setScanningDl(false);
+    }
+  }, [fetchMissing, refresh, scanningDl]);
 
   /* ---------------- selection ---------------- */
   const selectNode = useCallback((id: string | null) => {
@@ -263,6 +333,7 @@ export default function BrainApp({ initial, initialError }: Props) {
   };
 
   const stats = graph?.stats;
+  const firstMissing = missingList.find((m) => !dismissedMissing.includes(m.path));
 
   return (
     <main className="app">
@@ -292,7 +363,7 @@ export default function BrainApp({ initial, initialError }: Props) {
         <div className="brand">
           <span className="brand-icon" aria-hidden>🧠</span>
           <span className="brand-name">Second Brain</span>
-          <span className="phase-badge">Phase 3 · Solar</span>
+          <span className="phase-badge">Phase 4 · Downloads</span>
         </div>
 
         <div className="hud-stats" aria-label="Vault statistics">
@@ -311,6 +382,11 @@ export default function BrainApp({ initial, initialError }: Props) {
               title={status.ollama.available ? `Ollama: ${status.ollama.model}` : "Ollama not reachable — answers will show exact passages"}
             >
               AI {status.ollama.available ? "on" : "off"}
+            </span>
+          )}
+          {missingList.length > 0 && (
+            <span className="missing-pill" title="Source files missing from Downloads — your decision needed">
+              ⚠ {missingList.length} missing
             </span>
           )}
         </div>
@@ -358,6 +434,14 @@ export default function BrainApp({ initial, initialError }: Props) {
           <button className="hud-btn" onClick={() => uploadRef.current?.click()}>
             Upload
           </button>
+          <button
+            className="hud-btn"
+            onClick={() => void scanDownloads()}
+            disabled={scanningDl}
+            title="Scan Downloads (~/Downloads): documents only — installers, zips and junk are filtered out"
+          >
+            {scanningDl ? "Scanning…" : "⤓ Downloads"}
+          </button>
           <input
             ref={uploadRef}
             type="file"
@@ -379,6 +463,55 @@ export default function BrainApp({ initial, initialError }: Props) {
           </button>
         </div>
       </header>
+
+      {/* Missing-file prompt — the user always decides, never auto-delete */}
+      {firstMissing && (
+        <div className="hud missing-card" role="alert">
+          <div className="missing-card-head">
+            <strong>
+              Title: {firstMissing.path.split(/[\\/]/).pop()} is no longer in Downloads
+            </strong>
+            <button
+              className="icon-btn"
+              onClick={() =>
+                setDismissedMissing((d) => [...d, firstMissing.path])
+              }
+              aria-label="Decide later"
+            >
+              ✕
+            </button>
+          </div>
+          <p>
+            Body: The file was moved or deleted. Its saved notes are still in your
+            Second Brain—remove them or keep them archived?
+          </p>
+          {missingList.length > 1 && (
+            <p className="missing-more">
+              +{missingList.length - 1} more missing document(s) awaiting your decision.
+            </p>
+          )}
+          <div className="missing-actions">
+            <button
+              className="btn-danger"
+              onClick={() => void decideMissing(firstMissing.path, "remove")}
+            >
+              Remove from brain
+            </button>
+            <button
+              className="primary-btn"
+              onClick={() => void decideMissing(firstMissing.path, "archive")}
+            >
+              Keep archived
+            </button>
+            <button
+              className="hud-btn"
+              onClick={() => setDismissedMissing((d) => [...d, firstMissing.path])}
+            >
+              Later
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Add-note panel */}
       {noteOpen && (
@@ -417,6 +550,7 @@ export default function BrainApp({ initial, initialError }: Props) {
         <span><i className="dot" style={{ background: "#ffe9a8", boxShadow: "0 0 7px #f59e0b" }} /> brain core</span>
         <span><i className="dot" style={{ background: "#22d3ee" }} /> notes</span>
         <span><i className="dot" style={{ background: "#a78bfa" }} /> documents</span>
+        <span><i className="dot" style={{ background: "#34d399" }} /> downloads</span>
         <span><i className="dot" style={{ background: "#fbbf24" }} /> inbox</span>
         <span className="legend-line faint" /> all links
         <span className="legend-line hop1" /> 1 hop
@@ -454,6 +588,7 @@ export default function BrainApp({ initial, initialError }: Props) {
           if (selectedId) setSelectedId(null);
         }}
         onSelectNode={selectNode}
+        onDecideMissing={(path, decision) => void decideMissing(path, decision)}
         onAskAbout={(node) => {
           const q = `Summarize the document "${node.title}" (${node.path}) using only that document.`;
           setQuestion(q);

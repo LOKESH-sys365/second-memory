@@ -20,6 +20,7 @@ interface Props {
   onClose: () => void;
   onSelectNode: (id: string) => void;
   onAskAbout: (node: BrainNode) => void;
+  onDecideMissing?: (path: string, decision: "remove" | "archive") => void;
 }
 
 function KindDot({ kind }: { kind: string }) {
@@ -74,6 +75,8 @@ export default function Drawer(p: Props) {
                         <span className="source-path">
                           [{i + 1}] {s.path} — chunk {s.chunkIndex}, lines {s.startLine}-{s.endLine}
                           {s.page ? `, page ${s.page}` : ""}, sha256:{s.sha256.slice(0, 8)}…
+                          {s.status === "missing" ? " · missing from Downloads" : ""}
+                          {s.status === "archived" ? " · archived" : ""}
                         </span>
                         <span className="source-excerpt">“{s.text.trim()}”</span>
                       </button>
@@ -109,12 +112,42 @@ export default function Drawer(p: Props) {
         <span className="kind-chip">
           <KindDot kind={node.kind} /> {node.kind}
         </span>
-        <button className="icon-btn" onClick={p.onClose} aria-label="Close panel">
-          ✕
-        </button>
+        <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {node.status === "missing" && <span className="status-chip missing">missing</span>}
+          {node.status === "archived" && <span className="status-chip archived">archived</span>}
+          <button className="icon-btn" onClick={p.onClose} aria-label="Close panel">
+            ✕
+          </button>
+        </span>
       </div>
       <h2 className="drawer-title">{node.title}</h2>
       <p className="drawer-path">{node.path}</p>
+
+      {node.status === "missing" && (
+        <div className="drawer-banner" role="alert">
+          <strong>{node.path.split(/[\\/]/).pop()} is no longer in Downloads</strong>
+          <p>
+            The file was moved or deleted. Its saved notes are still in your Second
+            Brain—remove them or keep them archived?
+          </p>
+          {p.onDecideMissing && (
+            <div className="missing-actions">
+              <button
+                className="btn-danger"
+                onClick={() => p.onDecideMissing?.(node.id, "remove")}
+              >
+                Remove from brain
+              </button>
+              <button
+                className="primary-btn"
+                onClick={() => p.onDecideMissing?.(node.id, "archive")}
+              >
+                Keep archived
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <dl className="meta-grid">
         <div>

@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS documents (
     title TEXT NOT NULL,
     sha256 TEXT NOT NULL,
     size_bytes INTEGER NOT NULL,
-    chunk_count INTEGER NOT NULL DEFAULT 0
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'present'
 );
 CREATE TABLE IF NOT EXISTS chunks (
     id INTEGER PRIMARY KEY,
@@ -59,6 +60,7 @@ class SearchHit:
     end_line: int
     page: int | None
     score: float | None = None
+    status: str = "present"  # present | missing | archived (source file state)
 
 
 def _title_for(path: Path, text: str) -> str:
@@ -77,12 +79,55 @@ def connect(paths: Paths) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    # Migration for Phase 1/2 databases created before the status column.
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(documents)").fetchall()]
+    if "status" not in cols:
+        conn.execute(
+            "ALTER TABLE documents ADD COLUMN status TEXT NOT NULL DEFAULT 'present'"
+        )
+        conn.commit()
     return conn
 
 
+def _store_document(conn, path_str, title, sha, size_bytes, chunks) -> int:
+    cur = conn.execute(
+        "INSERT INTO documents(path, title, sha256, size_bytes, chunk_count, status)"
+        " VALUES (?, ?, ?, ?, ?, 'present')",
+        (path_str, title, sha, size_bytes, len(chunks)),
+    )
+    doc_id = cur.lastrowid
+    for chunk in chunks:
+        cur = conn.execute(
+            "INSERT INTO chunks(doc_id, chunk_index, text, start_char,"
+            " end_char, start_line, end_line, page)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                doc_id, chunk.index, chunk.text, chunk.start_char,
+                chunk.end_char, chunk.start_line, chunk.end_line, chunk.page,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO chunks_fts(chunk_id, path, title, text)"
+            " VALUES (?, ?, ?, ?)",
+            (cur.lastrowid, path_str, title, chunk.text),
+        )
+    return doc_id
+
+
+def _delete_document_rows(conn, doc_id: int) -> None:
+    conn.execute(
+        "DELETE FROM chunks_fts WHERE chunk_id IN (SELECT id FROM chunks WHERE doc_id=?)",
+        (doc_id,),
+    )
+    conn.execute("DELETE FROM chunks WHERE doc_id=?", (doc_id,))
+    conn.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+
+
 def index_all(paths: Paths) -> dict:
-    """Rebuild the whole index from the vault. Idempotent and simple —
-    correct for a personal vault (Phase 1). Returns stats + skipped files."""
+    """Rebuild the VAULT index. Idempotent and simple — correct for a
+    personal vault (Phase 1). External-folder documents (Phase 4,
+    e.g. Downloads, stored by absolute path) are preserved.
+    Returns stats + skipped files."""
     files = list_vault_files(paths)
     stats: dict = {
         "files": 0,
@@ -92,9 +137,17 @@ def index_all(paths: Paths) -> dict:
     conn = connect(paths)
     try:
         with conn:
-            conn.execute("DELETE FROM chunks_fts")
-            conn.execute("DELETE FROM chunks")
-            conn.execute("DELETE FROM documents")
+            # Only vault-sourced rows (path starts 'vault/') are rebuilt.
+            conn.execute(
+                "DELETE FROM chunks_fts WHERE chunk_id IN"
+                " (SELECT c.id FROM chunks c JOIN documents d ON d.id=c.doc_id"
+                " WHERE d.path LIKE 'vault/%')"
+            )
+            conn.execute(
+                "DELETE FROM chunks WHERE doc_id IN"
+                " (SELECT id FROM documents WHERE path LIKE 'vault/%')"
+            )
+            conn.execute("DELETE FROM documents WHERE path LIKE 'vault/%'")
             for file in files:
                 rel = paths.rel(file)
                 try:
@@ -105,12 +158,66 @@ def index_all(paths: Paths) -> dict:
                     continue
                 sha = hashlib.sha256(raw).hexdigest()
                 title = _title_for(file, text)
-                cur = conn.execute(
-                    "INSERT INTO documents(path, title, sha256, size_bytes, chunk_count)"
-                    " VALUES (?, ?, ?, ?, ?)",
-                    (rel, title, sha, len(raw), len(chunks)),
+                _store_document(conn, rel, title, sha, len(raw), chunks)
+                stats["files"] += 1
+                stats["chunks"] += len(chunks)
+    finally:
+        conn.close()
+    return stats
+
+
+def _norm_path(path) -> str:
+    return Path(path).expanduser().resolve().as_posix()
+
+
+def index_external_file(paths: Paths, file) -> dict:
+    """Index one file outside the vault, in place (Downloads, Phase 4).
+
+    Stored by absolute path so citations point at the real file.
+    Unchanged files (same SHA-256) are skipped cheaply. Returns
+    {path, status: indexed|unchanged|error, chunks?, reason?}.
+    """
+    file = Path(file)
+    stored = file.resolve().as_posix()
+    try:
+        raw = file.read_bytes()
+    except OSError as exc:
+        return {"path": stored, "status": "error", "reason": str(exc)}
+    sha = hashlib.sha256(raw).hexdigest()
+
+    conn = connect(paths)
+    try:
+        existing = conn.execute(
+            "SELECT id, sha256, status FROM documents WHERE path=?", (stored,)
+        ).fetchone()
+        if existing and existing["sha256"] == sha:
+            if existing["status"] != "present":
+                with conn:
+                    conn.execute(
+                        "UPDATE documents SET status='present' WHERE id=?",
+                        (existing["id"],),
+                    )
+            return {"path": stored, "status": "unchanged", "chunks": 0}
+        try:
+            chunks, text = chunk_file(file)
+        except Exception as exc:
+            return {"path": stored, "status": "error", "reason": str(exc)}
+        title = _title_for(file, text)
+        with conn:
+            if existing:
+                doc_id = existing["id"]
+                conn.execute(
+                    "DELETE FROM chunks_fts WHERE chunk_id IN"
+                    " (SELECT id FROM chunks WHERE doc_id=?)",
+                    (doc_id,),
                 )
-                doc_id = cur.lastrowid
+                conn.execute("DELETE FROM chunks WHERE doc_id=?", (doc_id,))
+                conn.execute(
+                    "UPDATE documents SET title=?, sha256=?, size_bytes=?,"
+                    " chunk_count=?, status='present' WHERE id=?",
+                    (title, sha, len(raw), len(chunks), doc_id),
+                )
+                path_str = stored
                 for chunk in chunks:
                     cur = conn.execute(
                         "INSERT INTO chunks(doc_id, chunk_index, text, start_char,"
@@ -124,13 +231,98 @@ def index_all(paths: Paths) -> dict:
                     conn.execute(
                         "INSERT INTO chunks_fts(chunk_id, path, title, text)"
                         " VALUES (?, ?, ?, ?)",
-                        (cur.lastrowid, rel, title, chunk.text),
+                        (cur.lastrowid, path_str, title, chunk.text),
                     )
-                stats["files"] += 1
-                stats["chunks"] += len(chunks)
+            else:
+                _store_document(conn, stored, title, sha, len(raw), chunks)
+        return {"path": stored, "status": "indexed", "chunks": len(chunks)}
     finally:
         conn.close()
-    return stats
+
+
+def mark_missing(paths: Paths, path) -> bool:
+    """Mark a document's source file as missing (watcher on_deleted).
+    The saved notes stay in the brain until the user decides."""
+    stored = _norm_path(path)
+    conn = connect(paths)
+    try:
+        with conn:
+            cur = conn.execute(
+                "UPDATE documents SET status='missing' WHERE path=?", (stored,)
+            )
+            if cur.rowcount:
+                return True
+            # Fallback: case-insensitive path match (Windows drive casing).
+            row = conn.execute(
+                "SELECT id FROM documents WHERE lower(path)=lower(?)", (stored,)
+            ).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE documents SET status='missing' WHERE id=?", (row["id"],)
+                )
+                return True
+        return False
+    finally:
+        conn.close()
+
+
+def set_document_status(paths: Paths, path, status: str) -> bool:
+    if status not in {"present", "missing", "archived"}:
+        raise ValueError(f"Invalid status {status!r}")
+    stored = _norm_path(path)
+    conn = connect(paths)
+    try:
+        with conn:
+            cur = conn.execute(
+                "UPDATE documents SET status=? WHERE path=?", (status, stored)
+            )
+            if cur.rowcount:
+                return True
+            row = conn.execute(
+                "SELECT id FROM documents WHERE lower(path)=lower(?)", (stored,)
+            ).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE documents SET status=? WHERE id=?", (status, row["id"])
+                )
+                return True
+        return False
+    finally:
+        conn.close()
+
+
+def remove_document(paths: Paths, path) -> bool:
+    """Remove a document and all its saved notes from the brain."""
+    stored = _norm_path(path)
+    conn = connect(paths)
+    try:
+        row = conn.execute(
+            "SELECT id FROM documents WHERE path=?", (stored,)
+        ).fetchone()
+        if not row:
+            row = conn.execute(
+                "SELECT id FROM documents WHERE lower(path)=lower(?)", (stored,)
+            ).fetchone()
+        if not row:
+            return False
+        with conn:
+            _delete_document_rows(conn, row["id"])
+        return True
+    finally:
+        conn.close()
+
+
+def pending_missing(paths: Paths) -> list[dict]:
+    """Documents whose source file vanished and await the user's decision."""
+    conn = connect(paths)
+    try:
+        rows = conn.execute(
+            "SELECT path, title, sha256, size_bytes, chunk_count, status"
+            " FROM documents WHERE status='missing' ORDER BY path"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
 
 
 def indexed_counts(paths: Paths) -> tuple[int, int]:
@@ -151,7 +343,8 @@ def list_documents(paths: Paths) -> list[dict]:
     conn = connect(paths)
     try:
         rows = conn.execute(
-            "SELECT path, title, sha256, size_bytes, chunk_count FROM documents ORDER BY path"
+            "SELECT path, title, sha256, size_bytes, chunk_count, status"
+            " FROM documents ORDER BY path"
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -179,7 +372,8 @@ def _fts_query(query: str) -> str:
 _SELECT_HIT = """
 SELECT c.id AS chunk_id, d.path AS doc_path, d.title AS title,
        d.sha256 AS doc_sha256, c.chunk_index AS chunk_index, c.text AS text,
-       c.start_line AS start_line, c.end_line AS end_line, c.page AS page
+       c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
+       d.status AS doc_status
 FROM chunks_fts
 JOIN chunks c ON c.id = chunks_fts.chunk_id
 JOIN documents d ON d.id = c.doc_id
@@ -213,7 +407,7 @@ def search(paths: Paths, query: str, limit: int = 5) -> list[SearchHit]:
                 chunk_id=r["chunk_id"], doc_path=r["doc_path"], title=r["title"],
                 doc_sha256=r["doc_sha256"], chunk_index=r["chunk_index"],
                 text=r["text"], start_line=r["start_line"], end_line=r["end_line"],
-                page=r["page"], score=None,
+                page=r["page"], score=None, status=r["doc_status"] or "present",
             )
             for r in rows
         ]

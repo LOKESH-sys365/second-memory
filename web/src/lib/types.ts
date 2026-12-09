@@ -10,6 +10,8 @@ export interface BrainNodeRaw {
   chunkCount: number;
   excerpt: string;
   terms: string[];
+  /** present | missing | archived (source-file state, Phase 4). */
+  status: string;
 }
 
 export type EdgeKind = "link" | "shared";
@@ -58,6 +60,16 @@ export interface SourceHit {
   startLine: number;
   endLine: number;
   page: number | null;
+  status?: string;
+}
+
+export interface MissingDoc {
+  path: string;
+  title: string;
+  sha256: string;
+  sizeBytes: number;
+  chunkCount: number;
+  status: string;
 }
 
 export interface AskPayload {
