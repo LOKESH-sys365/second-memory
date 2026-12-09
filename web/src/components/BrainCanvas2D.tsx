@@ -139,6 +139,23 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
     }
 
     // Edges: far-to-near by average depth
+    // Accretion disc: concentric warm ring strokes (static snapshot)
+    for (let k = 0; k < 16; k++) {
+      const r = 1.15 + k * 0.27;
+      ctx.beginPath();
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * Math.PI * 2;
+        const s = project([Math.cos(a) * r, 0, Math.sin(a) * r], rot, w, h);
+        if (i === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      }
+      ctx.globalAlpha = 0.05 + (Math.sin(k * 2.7) * 0.5 + 0.5) * 0.09;
+      ctx.strokeStyle = k % 3 === 0 ? "#ffd98a" : "#ff8a2a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
     const projected = nodes.map((node) => {
       const s = project(node.position, rot, w, h);
       return {
@@ -195,8 +212,8 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       const hp = project(head3, rot, w, h);
       const tp = project(tail3, rot, w, h);
       const grad = ctx.createLinearGradient(tp.x, tp.y, hp.x, hp.y);
-      grad.addColorStop(0, "rgba(255,200,120,0)");
-      grad.addColorStop(1, "rgba(255,225,180,0.85)");
+      grad.addColorStop(0, "rgba(45,212,191,0)");
+      grad.addColorStop(1, "rgba(153,246,228,0.9)");
       ctx.strokeStyle = grad;
       ctx.lineWidth = 2;
       ctx.lineCap = "round";
@@ -204,7 +221,7 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       ctx.moveTo(tp.x, tp.y);
       ctx.lineTo(hp.x, hp.y);
       ctx.stroke();
-      ctx.fillStyle = "#fff3d6";
+      ctx.fillStyle = "#ccfbf1";
       ctx.beginPath();
       ctx.arc(hp.x, hp.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -222,10 +239,35 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       ctx.beginPath();
       ctx.arc(c.x, c.y, glowR, 0, Math.PI * 2);
       ctx.fill();
+      const coreR = Math.max(7, Math.min(w, h) * 0.035);
       ctx.beginPath();
-      ctx.arc(c.x, c.y, Math.max(7, Math.min(w, h) * 0.035), 0, Math.PI * 2);
-      ctx.fillStyle = "#fff3c4";
+      ctx.arc(c.x, c.y, coreR, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffb020";
       ctx.fill();
+      // Granulation speckle clipped to the solar disc
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, coreR, 0, Math.PI * 2);
+      ctx.clip();
+      const fract = (n: number) => n - Math.floor(n);
+      for (let i = 0; i < 70; i++) {
+        const gx = c.x + (fract(Math.sin(i * 12.9898) * 43758.5453) - 0.5) * 2 * coreR;
+        const gy = c.y + (fract(Math.sin(i * 78.233) * 12543.21) - 0.5) * 2 * coreR;
+        const gr = coreR * (0.06 + fract(Math.sin(i * 39.7) * 999.3) * 0.1);
+        ctx.fillStyle = i % 3 === 0 ? "rgba(255,230,140,0.55)" : "rgba(201,84,0,0.4)";
+        ctx.beginPath();
+        ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#fff3c4";
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.arc(c.x - coreR * 0.25, c.y - coreR * 0.25, coreR * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, coreR, 0, Math.PI * 2);
       ctx.strokeStyle = "#f59e0b";
       ctx.lineWidth = 1.5;
       ctx.stroke();

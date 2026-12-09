@@ -35,7 +35,16 @@ import {
   kindColor,
   orbitalPosition,
 } from "@/lib/graph";
-import { glowTexture, planetTexture, raysTexture, softDiscTexture } from "@/lib/planetTextures";
+import {
+  accretionTexture,
+  cometGlowTexture,
+  glowTexture,
+  nebulaTexture,
+  planetTexture,
+  raysTexture,
+  softDiscTexture,
+  sunTexture,
+} from "@/lib/planetTextures";
 
 interface Props {
   nodes: BrainNode[];
@@ -107,7 +116,7 @@ function Comet({
   incl: number;
   glowTex: THREE.Texture;
 }) {
-  const TAIL = 26;
+  const TAIL = 40;
   const headRef = useRef<THREE.Sprite>(null);
   const tRef = useRef(0);
 
@@ -121,9 +130,10 @@ function Comet({
     for (let k = 0; k < TAIL - 1; k++) {
       for (const [off, idx] of [[0, k], [3, k + 1]] as const) {
         const f = fade(idx);
-        colArr[k * 6 + off] = 1.0 * f;
-        colArr[k * 6 + off + 1] = 0.82 * f;
-        colArr[k * 6 + off + 2] = 0.55 * f;
+        // Pale cyan-white ion tail (teal comet reference photo).
+        colArr[k * 6 + off] = 0.72 * f;
+        colArr[k * 6 + off + 1] = 0.97 * f;
+        colArr[k * 6 + off + 2] = 0.95 * f;
       }
     }
     geo.setAttribute("position", pos);
@@ -141,8 +151,8 @@ function Comet({
     const dir = Math.sign(speed) || 1;
     const arr = tail.pos.array as Float32Array;
     for (let k = 0; k < TAIL - 1; k++) {
-      const p0 = at(a - dir * k * 0.014);
-      const p1 = at(a - dir * (k + 1) * 0.014);
+      const p0 = at(a - dir * k * 0.022);
+      const p1 = at(a - dir * (k + 1) * 0.022);
       arr[k * 6] = p0[0];
       arr[k * 6 + 1] = p0[1];
       arr[k * 6 + 2] = p0[2];
@@ -168,7 +178,7 @@ function Comet({
           blending={THREE.AdditiveBlending}
         />
       </lineSegments>
-      <sprite ref={headRef} scale={[0.65, 0.65, 1]}>
+      <sprite ref={headRef} scale={[0.85, 0.85, 1]}>
         <spriteMaterial map={glowTex} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
       </sprite>
     </group>
@@ -183,7 +193,9 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
   const sunRef = useRef<THREE.Mesh>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const spiralRef = useRef<THREE.Group>(null);
+  const discRef = useRef<THREE.Group>(null);
   const raysMatRef = useRef<THREE.SpriteMaterial>(null);
+  const sunMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const curPos = useRef<Float32Array>(new Float32Array(nodes.length * 3));
 
   const indexById = useMemo(() => new Map(nodes.map((n, i) => [n.id, i])), [nodes]);
@@ -216,6 +228,34 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
   const glowTex = useMemo(() => glowTexture(), []);
   const raysTex = useMemo(() => raysTexture(), []);
   const softTex = useMemo(() => softDiscTexture(), []);
+  const sunTex = useMemo(() => sunTexture(), []);
+  const discTex = useMemo(() => accretionTexture(), []);
+  const cometTex = useMemo(() => cometGlowTexture(), []);
+  const nebulaTexs = useMemo(
+    () => [
+      nebulaTexture(101, ["#2dd4bf", "#0ea5b7", "#67e8f9"]),
+      nebulaTexture(202, ["#a855f7", "#ec4899", "#6366f1"]),
+      nebulaTexture(303, ["#38bdf8", "#818cf8", "#c084fc"]),
+    ],
+    [],
+  );
+
+  // Distant nebula clouds (photo 2) — huge soft sprites on a far shell.
+  const nebulae = useMemo(() => {
+    const rand = seededRand(555777);
+    return Array.from({ length: 7 }, (_, i) => {
+      const u = rand() * 2 - 1;
+      const t = rand() * Math.PI * 2;
+      const r = 34 + rand() * 18;
+      const s = Math.sqrt(1 - u * u);
+      return {
+        pos: [r * s * Math.cos(t), r * u * 0.55, r * s * Math.sin(t)] as Vec3,
+        scale: 20 + rand() * 20,
+        tex: i % nebulaTexs.length,
+        opacity: 0.12 + rand() * 0.08,
+      };
+    });
+  }, [nebulaTexs.length]);
 
   const spinSpeeds = useMemo(
     () => nodes.map((_, i) => 0.12 + ((i * 37) % 10) / 10 * 0.28),
@@ -266,6 +306,15 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
   useEffect(() => () => nodeGeo.dispose(), [nodeGeo]);
   useEffect(() => () => saturnGeo.dispose(), [saturnGeo]);
   useEffect(() => () => glowTex.dispose(), [glowTex]);
+  useEffect(() => () => sunTex.dispose(), [sunTex]);
+  useEffect(() => () => discTex.dispose(), [discTex]);
+  useEffect(() => () => cometTex.dispose(), [cometTex]);
+  useEffect(
+    () => () => {
+      nebulaTexs.forEach((t) => t.dispose());
+    },
+    [nebulaTexs],
+  );
   useEffect(() => () => raysTex.dispose(), [raysTex]);
   useEffect(() => () => softTex.dispose(), [softTex]);
   useEffect(
@@ -298,7 +347,7 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
     dyn.attr.needsUpdate = true;
   };
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     if (!activeId) simTime.current += dt;
     const t = simTime.current;
@@ -324,6 +373,12 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
     writeEdges(hop1Lines, hop1Edges, pos);
 
     if (sunRef.current) sunRef.current.rotation.y += dt * 0.15;
+    // Gentle solar pulse + slowly swirling accretion disc.
+    if (sunMatRef.current) {
+      sunMatRef.current.emissiveIntensity =
+        1.55 + Math.sin(state.clock.elapsedTime * 1.4) * 0.12;
+    }
+    if (discRef.current) discRef.current.rotation.y += dt * 0.02;
     if (spiralRef.current) spiralRef.current.rotation.y += dt * 0.008;
     if (raysMatRef.current) raysMatRef.current.rotation += dt * 0.02;
     if (ringRef.current && activeId) {
@@ -349,6 +404,19 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
   return (
     <group>
       <Stars radius={70} depth={45} count={2200} factor={4} saturation={0} fade speed={0.7} />
+
+      {/* Nebula clouds far behind the system (dark teal/purple photo) */}
+      {nebulae.map((n, i) => (
+        <sprite key={i} position={n.pos} scale={[n.scale, n.scale * 0.7, 1]}>
+          <spriteMaterial
+            map={nebulaTexs[n.tex]}
+            transparent
+            opacity={n.opacity}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </sprite>
+      ))}
 
       {/* Bright stars with diffraction spikes (deep-field look) */}
       {spikeStars.map((s, i) => (
@@ -409,9 +477,12 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
       >
         <sphereGeometry args={[0.55, 32, 32]} />
         <meshStandardMaterial
-          color="#fff3c4"
-          emissive="#ffb020"
-          emissiveIntensity={2.1}
+          ref={sunMatRef}
+          map={sunTex}
+          emissiveMap={sunTex}
+          color="#ffffff"
+          emissive="#ff9d00"
+          emissiveIntensity={1.55}
           roughness={0.9}
           metalness={0}
           toneMapped={false}
@@ -437,12 +508,27 @@ function SolarScene({ nodes, edges, activeId, onHover, onSelect }: Props) {
 
       {/* ---------- orbit rings ---------- */}
       <lineSegments geometry={ringGeo} frustumCulled={false}>
-        <lineBasicMaterial vertexColors transparent opacity={0.16} depthWrite={false} />
+        <lineBasicMaterial vertexColors transparent opacity={0.1} depthWrite={false} />
       </lineSegments>
 
-      {/* ---------- comets ---------- */}
-      <Comet A={5.6} B={4.4} speed={0.22} phase={0.8} incl={0.22} glowTex={glowTex} />
-      <Comet A={6.4} B={3.9} speed={-0.16} phase={3.4} incl={-0.15} glowTex={glowTex} />
+      {/* Swirling accretion disc (fiery photo 1) */}
+      <group ref={discRef}>
+        <mesh rotation-x={-Math.PI / 2} position={[0, -0.03, 0]}>
+          <circleGeometry args={[5.9, 64]} />
+          <meshBasicMaterial
+            map={discTex}
+            transparent
+            opacity={0.38}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      </group>
+
+      {/* ---------- comets (teal heads, photo 3) ---------- */}
+      <Comet A={5.6} B={4.4} speed={0.22} phase={0.8} incl={0.22} glowTex={cometTex} />
+      <Comet A={6.4} B={3.9} speed={-0.16} phase={3.4} incl={-0.15} glowTex={cometTex} />
 
       {/* ---------- links (live between revolving planets) ---------- */}
       <lineSegments geometry={baseLines.geo} frustumCulled={false}>
@@ -544,7 +630,7 @@ export default function BrainScene3D(props: Props) {
     >
       <ambientLight intensity={0.32} />
       {/* The sun lights the planets — day/night shading comes free. */}
-      <pointLight position={[0, 0, 0]} intensity={60} decay={1.8} color="#ffd9a0" />
+      <pointLight position={[0, 0, 0]} intensity={78} decay={1.8} color="#ffd9a0" />
       <directionalLight position={[4, 8, 6]} intensity={0.45} />
       <SolarScene {...props} />
       <OrbitControls

@@ -277,3 +277,10 @@ Missing planets render greyed; archived ones stay in the brain flagged;
 re-scanning a file that reappears restores it to `present`.
 First real scan: **23 documents indexed (1,712 chunks), 60 files filtered
 out, 0 errors**.
+
+**Polish pass 2 (fiery-sun / dark-nebula / teal-comet reference photos,
+all procedural):** granulated pulsing sun surface, slowly swirling
+additive accretion disc with concentric arc streaks, distant teal/purple
+nebula cloud sprites, teal-headed comets with long pale ion tails, warmer
+sun light; the 2D renderer mirrors it with accretion ring strokes,
+granulation-speckled sun, teal comet streaks, and CSS nebula washes.

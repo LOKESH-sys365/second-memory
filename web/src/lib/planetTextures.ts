@@ -258,6 +258,138 @@ export function raysTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** Granulated solar surface (photo 1): fiery cells, bright flares. */
+export function sunTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext("2d")!;
+  const rand = mulberry32(271828);
+  const base = ctx.createLinearGradient(0, 0, 0, 256);
+  base.addColorStop(0, "#e8760a");
+  base.addColorStop(0.5, "#ff9d1c");
+  base.addColorStop(1, "#e8760a");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 512, 256);
+  // Granulation cells
+  for (let i = 0; i < 2600; i++) {
+    const x = rand() * 512;
+    const y = rand() * 256;
+    const r = 1 + rand() * 4;
+    ctx.fillStyle = rand() > 0.5 ? "rgba(255,210,62,0.28)" : "rgba(201,84,0,0.28)";
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Bright active regions / flares
+  for (let i = 0; i < 46; i++) {
+    const x = rand() * 512;
+    const y = 30 + rand() * 196;
+    const r = 6 + rand() * 16;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,246,200,0.75)");
+    g.addColorStop(1, "rgba(255,180,60,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Swirling accretion disc (photo 1): concentric arc streaks, faded edges. */
+export function accretionTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const ctx = c.getContext("2d")!;
+  const rand = mulberry32(314159);
+  const cx = S / 2;
+  const cy = S / 2;
+  const palette = ["#ffb84d", "#ff8a2a", "#ffd98a", "#e06a00", "#fff0c0"];
+  for (let i = 0; i < 950; i++) {
+    const radius = 48 + Math.pow(rand(), 0.75) * 202;
+    const start = rand() * Math.PI * 2;
+    const len = 0.25 + rand() * 1.5;
+    ctx.strokeStyle = palette[Math.floor(rand() * palette.length)];
+    ctx.globalAlpha = 0.05 + rand() * 0.18;
+    ctx.lineWidth = 0.8 + rand() * 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, start, start + len);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // Fade centre hole + outer edge so the disc melts into space.
+  const fade = ctx.createRadialGradient(cx, cy, 0, cx, cy, S / 2);
+  fade.addColorStop(0, "rgba(0,0,0,0)");
+  fade.addColorStop(0.17, "rgba(0,0,0,0)");
+  fade.addColorStop(0.28, "rgba(0,0,0,1)");
+  fade.addColorStop(0.72, "rgba(0,0,0,0.85)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, S, S);
+  ctx.globalCompositeOperation = "source-over";
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Soft nebula cloud (photo 2): clustered colour blobs, feathered edge. */
+export function nebulaTexture(seed: number, colors: string[]): THREE.CanvasTexture {
+  const S = 256;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const ctx = c.getContext("2d")!;
+  const rand = mulberry32(seed);
+  const cx = S / 2 + (rand() - 0.5) * 40;
+  const cy = S / 2 + (rand() - 0.5) * 40;
+  for (let i = 0; i < 48; i++) {
+    const x = cx + (rand() - 0.5) * 150;
+    const y = cy + (rand() - 0.5) * 150;
+    const r = 18 + rand() * 75;
+    const col = colors[Math.floor(rand() * colors.length)];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.05 + rand() * 0.11;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const fade = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  fade.addColorStop(0, "rgba(0,0,0,1)");
+  fade.addColorStop(0.65, "rgba(0,0,0,0.9)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, S, S);
+  ctx.globalCompositeOperation = "source-over";
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Teal comet head glow (photo 3). */
+export function cometGlowTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.22, "rgba(190,255,244,0.85)");
+  g.addColorStop(0.5, "rgba(45,212,191,0.35)");
+  g.addColorStop(1, "rgba(45,212,191,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
 /** Warm elliptical-safe radial glow for the core sun sprite. */
 export function glowTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
