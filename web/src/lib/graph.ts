@@ -1,9 +1,16 @@
-import type { BrainEdgeRaw, BrainNode, BrainNodeRaw, Vec3 } from "./types";
+import type { BrainEdgeRaw, BrainNode, BrainNodeRaw, OrbitInfo, Vec3 } from "./types";
 
 /* ------------------------------------------------------------------ */
-/* Deterministic layout: nodes start in kind clusters inside a brain- */
-/* shaped ellipsoid, then a short spring relaxation pulls linked     */
-/* nodes together. Same input -> same brain, every load.             */
+/* Phase 3 theme: SOLAR SYSTEM / GALAXY.                                */
+/*                                                                     */
+/* The core sun sits at the centre. Each document is a planet with a  */
+/* deterministic orbit: kind decides the orbital ring (notes inner,   */
+/* documents middle, inbox outer), starting angle spreads planets     */
+/* around the ring (golden angle), and angular speed follows a        */
+/* Kepler-like law — inner planets revolve faster. Same input ->      */
+/* same solar system, every load. Living positions are computed per   */
+/* frame in the 3D scene via orbitalPosition(); `position` (t=0) is   */
+/* what the static 2D mobile renderer draws.                         */
 /* ------------------------------------------------------------------ */
 
 function hashString(s: string): number {
@@ -26,137 +33,81 @@ function mulberry32(seed: number) {
   };
 }
 
-const CLUSTER_CENTERS: Record<string, Vec3> = {
-  notes: [-2.0, 0.35, 0.1],
-  documents: [2.1, -0.3, 0.3],
-  inbox: [0.1, 1.8, -0.9],
-  other: [0, -1.4, -0.6],
+/** Base orbital ring radius per vault kind. */
+export const KIND_ORBIT_RADII: Record<string, number> = {
+  notes: 2.15,
+  documents: 3.35,
+  inbox: 4.35,
+  other: 2.75,
 };
 
-export function layoutGraph(nodes: BrainNodeRaw[], edges: BrainEdgeRaw[]): BrainNode[] {
+const KIND_ORDER: Record<string, number> = {
+  notes: 0,
+  documents: 1,
+  inbox: 2,
+  other: 3,
+};
+
+const KIND_ANGLE_OFFSET: Record<string, number> = {
+  notes: 0,
+  documents: 2.1,
+  inbox: 4.2,
+  other: 5.3,
+};
+
+/** Planet position at simulation time t (seconds). Disc lies in XZ plane. */
+export function orbitalPosition(orbit: OrbitInfo, t: number): Vec3 {
+  const a = orbit.angle + orbit.speed * t;
+  const r = orbit.radius;
+  return [
+    Math.cos(a) * r,
+    Math.sin(a) * Math.sin(orbit.inclination) * r,
+    Math.sin(a) * r,
+  ];
+}
+
+export function layoutGraph(nodes: BrainNodeRaw[], _edges: BrainEdgeRaw[]): BrainNode[] {
   if (nodes.length === 0) return [];
 
-  const byCluster = new Map<string, BrainNodeRaw[]>();
-  for (const n of nodes) {
-    const arr = byCluster.get(n.kind) ?? [];
-    arr.push(n);
-    byCluster.set(n.kind, arr);
-  }
+  // Deterministic planet order: by kind ring, then title.
+  const sorted = [...nodes].sort((a, b) => {
+    const ka = KIND_ORDER[a.kind] ?? 3;
+    const kb = KIND_ORDER[b.kind] ?? 3;
+    if (ka !== kb) return ka - kb;
+    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+  });
 
-  const positions = new Map<string, Vec3>();
-  const anchors = new Map<string, Vec3>();
+  const perKindCount = new Map<string, number>();
+  const orbits = new Map<string, OrbitInfo>();
 
-  for (const [kind, group] of byCluster) {
-    const center = CLUSTER_CENTERS[kind] ?? CLUSTER_CENTERS.other;
-    const rand = mulberry32(hashString(kind));
-    group.forEach((node, i) => {
-      // Golden-angle distribution -> even coverage of the cluster shell.
-      const theta = Math.acos(1 - (2 * (i + 0.5)) / Math.max(group.length, 1));
-      const phi = i * 2.399963 + rand() * 0.4;
-      const r = 1.15 + rand() * 0.55;
-      const p: Vec3 = [
-        center[0] + r * Math.sin(theta) * Math.cos(phi) * 1.05,
-        center[1] + r * Math.cos(theta) * 0.8,
-        center[2] + r * Math.sin(theta) * Math.sin(phi) * 0.9,
-      ];
-      positions.set(node.id, [...p] as Vec3);
-      anchors.set(node.id, [...p] as Vec3);
-    });
-  }
+  sorted.forEach((node, globalIdx) => {
+    const kindIdx = perKindCount.get(node.kind) ?? 0;
+    perKindCount.set(node.kind, kindIdx + 1);
 
-  // Short spring relaxation: linked nodes drift together, everyone is
-  // gently held near their cluster anchor. Precomputed once (not per frame).
-  if (nodes.length > 1 && edges.length > 0) {
-    const iterations = nodes.length <= 150 ? 70 : 30;
-    const doRepulsion = nodes.length <= 300;
-    for (let iter = 0; iter < iterations; iter++) {
-      const force = new Map<string, Vec3>(nodes.map((n) => [n.id, [0, 0, 0]]));
-      const add = (id: string, f: Vec3) => {
-        const cur = force.get(id)!;
-        cur[0] += f[0];
-        cur[1] += f[1];
-        cur[2] += f[2];
-      };
+    const rand = mulberry32(hashString(node.id));
+    const base = KIND_ORBIT_RADII[node.kind] ?? KIND_ORBIT_RADII.other;
+    // Three closely-spaced sub-rings per kind + a little jitter.
+    const radius = base + (kindIdx % 3) * 0.3 + (rand() - 0.5) * 0.18;
+    const angle =
+      globalIdx * 2.399963 + // golden angle spread
+      (KIND_ANGLE_OFFSET[node.kind] ?? 0) +
+      (rand() - 0.5) * 0.35;
+    // Kepler-like: ω ∝ r^-1.5, normalised so the notes ring period ≈ 13s.
+    const speed = Math.min(0.55, 0.5 * Math.pow(2.15 / radius, 1.5));
+    const inclination = (rand() - 0.5) * 0.16;
 
-      for (const e of edges) {
-        const a = positions.get(e.source)!;
-        const b = positions.get(e.target)!;
-        const dx = b[0] - a[0],
-          dy = b[1] - a[1],
-          dz = b[2] - a[2];
-        const dist = Math.hypot(dx, dy, dz) || 0.0001;
-        const desired = 2.3 - Math.min(e.weight, 1) * 1.4; // 0.9 .. 2.3
-        const s = ((dist - desired) / dist) * 0.06;
-        add(e.source, [dx * s, dy * s, dz * s]);
-        add(e.target, [-dx * s, -dy * s, -dz * s]);
-      }
+    orbits.set(node.id, { radius, angle, speed, inclination });
+  });
 
-      if (doRepulsion) {
-        for (let i = 0; i < nodes.length; i++) {
-          for (let j = i + 1; j < nodes.length; j++) {
-            const a = positions.get(nodes[i].id)!;
-            const b = positions.get(nodes[j].id)!;
-            const dx = b[0] - a[0],
-              dy = b[1] - a[1],
-              dz = b[2] - a[2];
-            const d2 = dx * dx + dy * dy + dz * dz + 0.05;
-            if (d2 > 4) continue;
-            const s = 0.012 / d2;
-            add(nodes[i].id, [-dx * s, -dy * s, -dz * s]);
-            add(nodes[j].id, [dx * s, dy * s, dz * s]);
-          }
-        }
-      }
-
-      for (const node of nodes) {
-        const p = positions.get(node.id)!;
-        const anchor = anchors.get(node.id)!;
-        const f = force.get(node.id)!;
-        for (let k = 0; k < 3; k++) {
-          let step = f[k] + (anchor[k] - p[k]) * 0.03;
-          step = Math.max(-0.06, Math.min(0.06, step));
-          p[k] += step;
-        }
-      }
-    }
-  }
-
-  // Recentre on the centroid and scale to a consistent brain size.
-  // (A notes-only vault would otherwise sit in the left cluster centre,
-  // far from the centred cortex shell.)
-  const pts = [...positions.values()];
-  if (pts.length > 0) {
-    const c: Vec3 = [0, 0, 0];
-    for (const p of pts) {
-      c[0] += p[0];
-      c[1] += p[1];
-      c[2] += p[2];
-    }
-    c[0] /= pts.length;
-    c[1] /= pts.length;
-    c[2] /= pts.length;
-    let maxLen = 0;
-    for (const p of pts) {
-      p[0] -= c[0];
-      p[1] -= c[1];
-      p[2] -= c[2];
-      maxLen = Math.max(maxLen, Math.hypot(p[0], p[1], p[2]));
-    }
-    if (maxLen > 0.01) {
-      const scale = Math.max(0.7, Math.min(2.0, 3.5 / maxLen));
-      for (const p of pts) {
-        p[0] *= scale;
-        p[1] *= scale;
-        p[2] *= scale;
-      }
-    }
-  }
-
-  return nodes.map((n) => ({
-    ...n,
-    position: positions.get(n.id) ?? [0, 0, 0],
-    radius: 0.085 + Math.min(0.075, Math.log10(n.sizeBytes + 1) * 0.018),
-  }));
+  return nodes.map((n) => {
+    const orbit = orbits.get(n.id)!;
+    return {
+      ...n,
+      orbit,
+      position: orbitalPosition(orbit, 0),
+      radius: (0.085 + Math.min(0.075, Math.log10(n.sizeBytes + 1) * 0.018)) * 1.35,
+    };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -227,16 +178,16 @@ export function kindColor(kind: string): string {
   }
 }
 
-/** Seeded points on a brain-shaped ellipsoid (the faint cortex shell). */
-export function shellPoints(count: number, seed = 1234567): Vec3[] {
+/** Seeded distant star points on a large sphere (2D renderer backdrop). */
+export function starPoints(count: number, seed = 1234567): Vec3[] {
   const rand = mulberry32(seed);
   const pts: Vec3[] = [];
   for (let i = 0; i < count; i++) {
     const u = rand() * 2 - 1;
     const t = rand() * Math.PI * 2;
-    const r = 4.35 * (0.94 + rand() * 0.1);
+    const r = 8 + rand() * 6;
     const s = Math.sqrt(1 - u * u);
-    pts.push([r * s * Math.cos(t) * 1.08, r * u * 0.78, r * s * Math.sin(t) * 0.9]);
+    pts.push([r * s * Math.cos(t), r * u * 0.7, r * s * Math.sin(t)]);
   }
   return pts;
 }

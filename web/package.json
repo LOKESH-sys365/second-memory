@@ -1,8 +1,8 @@
 {
   "name": "second-brain-web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Phase 2 frontend: a 3D brain view of the Second Brain vault (Next.js + React Three Fiber).",
+  "description": "Phase 3 frontend: your vault as a revolving solar system (Next.js + React Three Fiber).",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

@@ -22,8 +22,9 @@ the location in it, and the original words. No made-up answers.
 local-AI answers with forced citations · honest “not found” when the
 vault has no answer.
 
-**Later phases:** Phase 2 — 3D brain frontend (built, see below) ·
-Phase 3 — meaning-based embedding search, auto-watch folder.
+**Later phases:** Phase 2 — 3D brain frontend (built) · Phase 3 —
+solar-system/galaxy theme (built, see below) · next — meaning-based
+embedding search, auto-watch folder.
 
 ---
 
@@ -215,3 +216,25 @@ answers only from your sources, exact-source cards open the document) ·
 - Desktop: `BrainScene3D.tsx` (R3F Canvas, DPR capped at 1.75, `OrbitControls`
   from Drei, three `lineSegments` layers: base / 2-hop / 1-hop).
   Mobile: `BrainCanvas2D.tsx` (same projection math, drag-rotate + tap).
+
+---
+
+## Phase 3 — Solar System / Galaxy Theme
+
+Same brain, new universe: the centre sun is your Second Brain core, and
+every document is a **planet revolving around it** — notes on the inner
+ring, documents further out, inbox furthest (faint orbit rings + an
+asteroid belt between them, starfield behind).
+
+- **Real revolution:** each planet has a deterministic orbit (radius,
+  starting angle, slight inclination) and a Kepler-like speed — inner
+  planets orbit faster. Link lines are redrawn live between current
+  planet positions; they pause while you hover/select a planet so it
+  stays clickable and readable. Click the sun to clear selection.
+- **Same Phase 2 rules:** base links stay faint, only 1–2 hops glow
+  (amber/teal); still **no bloom** (sun glow = layered emissive spheres,
+  planets lit by the sun's point light); still **no floating labels**
+  (HUD chip + drawer, now also showing *orbit radius* / *revolves in*).
+- **Mobile:** the 2D canvas draws a static snapshot of the same system —
+  gradient sun, orbit rings, asteroid belt, stars, planets — and only
+  re-renders when you drag/tap.

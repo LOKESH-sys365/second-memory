@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--root", default=None,
                    help="Project folder (default: current folder / auto-detected)")
-    p.add_argument("--version", action="version", version=f"second-brain {__version__} (phase 2)")
+    p.add_argument("--version", action="version", version=f"second-brain {__version__} (phase 3)")
     sub = p.add_subparsers(dest="command", required=True)
 
     a = sub.add_parser("add", help="Save a note into vault/notes/")

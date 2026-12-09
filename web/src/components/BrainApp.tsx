@@ -292,7 +292,7 @@ export default function BrainApp({ initial, initialError }: Props) {
         <div className="brand">
           <span className="brand-icon" aria-hidden>🧠</span>
           <span className="brand-name">Second Brain</span>
-          <span className="phase-badge">Phase 2</span>
+          <span className="phase-badge">Phase 3 · Solar</span>
         </div>
 
         <div className="hud-stats" aria-label="Vault statistics">
@@ -414,6 +414,7 @@ export default function BrainApp({ initial, initialError }: Props) {
       {/* Left HUD stack: legend + single label chip (never floating tags) */}
       <div className="hud-left-stack">
       <div className="hud hud-legend" aria-label="Legend">
+        <span><i className="dot" style={{ background: "#ffe9a8", boxShadow: "0 0 7px #f59e0b" }} /> brain core</span>
         <span><i className="dot" style={{ background: "#22d3ee" }} /> notes</span>
         <span><i className="dot" style={{ background: "#a78bfa" }} /> documents</span>
         <span><i className="dot" style={{ background: "#fbbf24" }} /> inbox</span>
@@ -433,7 +434,7 @@ export default function BrainApp({ initial, initialError }: Props) {
           </>
         ) : (
           <span className="hud-active-hint">
-            {isMobile ? "Drag to rotate · tap a glowing node" : "Drag to orbit · click a node to explore"}
+            {isMobile ? "Drag to rotate · tap a planet" : "Planets revolve around your core — click one to explore"}
           </span>
         )}
       </div>

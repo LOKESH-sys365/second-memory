@@ -135,6 +135,14 @@ export default function Drawer(p: Props) {
             {p.hop1.length} direct · {p.hop2.length} nearby
           </dd>
         </div>
+        <div>
+          <dt>Orbit radius</dt>
+          <dd>{node.orbit.radius.toFixed(2)}</dd>
+        </div>
+        <div>
+          <dt>Revolves in</dt>
+          <dd>{Math.round((2 * Math.PI) / node.orbit.speed)}s</dd>
+        </div>
       </dl>
 
       {node.terms.length > 0 && (

@@ -27,9 +27,24 @@ export interface GraphPayload {
   stats: { docs: number; chunks: number; edges: number };
 }
 
-export interface BrainNode extends BrainNodeRaw {
-  position: Vec3;
+/** Orbital parameters for the Phase 3 solar-system theme. */
+export interface OrbitInfo {
+  /** Orbit radius around the core sun (scene units). */
   radius: number;
+  /** Starting angle (radians) at t=0 — deterministic per document. */
+  angle: number;
+  /** Angular speed rad/s — inner orbits revolve faster (Kepler-like). */
+  speed: number;
+  /** Small orbital inclination (radians) for a galaxy-disc feel. */
+  inclination: number;
+}
+
+export interface BrainNode extends BrainNodeRaw {
+  /** Position at t=0 (used by the static 2D mobile renderer). */
+  position: Vec3;
+  /** Planet radius in scene units. */
+  radius: number;
+  orbit: OrbitInfo;
 }
 
 export interface SourceHit {

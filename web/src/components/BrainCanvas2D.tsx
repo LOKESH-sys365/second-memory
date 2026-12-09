@@ -12,7 +12,14 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { BrainEdgeRaw, BrainNode, Vec3 } from "@/lib/types";
-import { bfsHops, buildAdjacency, edgeLevel, kindColor, shellPoints } from "@/lib/graph";
+import {
+  KIND_ORBIT_RADII,
+  bfsHops,
+  buildAdjacency,
+  edgeLevel,
+  kindColor,
+  starPoints,
+} from "@/lib/graph";
 
 interface Props {
   nodes: BrainNode[];
@@ -57,7 +64,7 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
   });
 
   const hops = useMemo(() => bfsHops(buildAdjacency(edges), activeId, 2), [edges, activeId]);
-  const shell = useMemo(() => shellPoints(320, 987654), []);
+  const shell = useMemo(() => starPoints(260, 987654), []);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
   const draw = useCallback(() => {
@@ -73,11 +80,37 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
 
     const rot = rotRef.current;
 
-    // Cortex shell (faint dots)
-    ctx.fillStyle = "rgba(100,116,139,0.20)";
+    // Distant stars (static backdrop dots)
+    ctx.fillStyle = "rgba(148,163,184,0.35)";
     for (const p of shell) {
       const s = project(p, rot, w, h);
-      ctx.fillRect(s.x, s.y, 1.4, 1.4);
+      if (s.x < -4 || s.x > w + 4 || s.y < -4 || s.y > h + 4) continue;
+      ctx.fillRect(s.x, s.y, 1.3, 1.3);
+    }
+
+    // Solar theme (static snapshot at t=0): orbit rings + asteroid belt.
+    const kinds = [...new Set(nodes.map((n) => n.kind))];
+    for (const kind of kinds) {
+      const r = KIND_ORBIT_RADII[kind] ?? KIND_ORBIT_RADII.other;
+      ctx.beginPath();
+      for (let i = 0; i <= 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        const s = project([Math.cos(a) * r, 0, Math.sin(a) * r], rot, w, h);
+        if (i === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      }
+      ctx.globalAlpha = 0.16;
+      ctx.strokeStyle = kindColor(kind);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = "rgba(148,163,184,0.4)";
+    for (let i = 0; i < 160; i++) {
+      const a = i * 2.399963;
+      const r = 2.8 + ((i * 37) % 10) / 10 * 0.3;
+      const s = project([Math.cos(a) * r, ((i * 13) % 7 - 3) * 0.02, Math.sin(a) * r], rot, w, h);
+      ctx.fillRect(s.x, s.y, 1.3, 1.3);
     }
 
     // Edges: far-to-near by average depth
@@ -123,7 +156,28 @@ export default function BrainCanvas2D({ nodes, edges, activeId, onSelect }: Prop
       }
     }
 
-    // Nodes far-to-near
+    // Core sun (centre): cheap radial-gradient glow, no shadowBlur loops.
+    {
+      const c = project([0, 0, 0], rot, w, h);
+      const glowR = Math.min(w, h) * 0.13;
+      const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, glowR);
+      grad.addColorStop(0, "rgba(255,214,120,0.5)");
+      grad.addColorStop(0.35, "rgba(245,158,11,0.18)");
+      grad.addColorStop(1, "rgba(245,158,11,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, Math.max(7, Math.min(w, h) * 0.035), 0, Math.PI * 2);
+      ctx.fillStyle = "#fff3c4";
+      ctx.fill();
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Planets far-to-near
     const farToNear = [...projected].sort((a, b) => a.z - b.z);
     for (const p of farToNear) {
       const dist = hops.get(p.node.id);
